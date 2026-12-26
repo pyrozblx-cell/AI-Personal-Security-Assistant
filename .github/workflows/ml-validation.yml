@@ -80,10 +80,83 @@ jobs:
           /tmp/inference-venv/bin/python -m pip freeze
           /tmp/inference-venv/bin/python -m app.ml.verify_registry_integration
 
+      - name: Validate live FastAPI app E2E with ENABLE_ML=true and independent SHA-256 pins
+        working-directory: backend
+        run: |
+          URL_PIN="$(sha256sum ../ml-models/url-classification/model.skops | awk '{print $1}')"
+          MSG_PIN="$(sha256sum ../ml-models/scam-detection/model.skops | awk '{print $1}')"
+          echo "Independent URL_MODEL_SHA256=${URL_PIN}"
+          echo "Independent MESSAGE_MODEL_SHA256=${MSG_PIN}"
+          URL_MODEL_SHA256="${URL_PIN}" \
+          MESSAGE_MODEL_SHA256="${MSG_PIN}" \
+            /tmp/inference-venv/bin/python -m app.ml.verify_e2e_api --output-json /tmp/e2e-ml-responses.json
+
+      - name: Verify frontend displays real ML-enabled API responses safely
+        run: |
+          node -e "
+          const fs = require('fs');
+          const vm = require('vm');
+          const assert = require('assert');
+          const code = fs.readFileSync('frontend/app.js', 'utf8');
+          const real = JSON.parse(fs.readFileSync('/tmp/e2e-ml-responses.json', 'utf8'));
+          assert(!code.includes('innerHTML') && !code.includes('outerHTML') && !code.includes('document.write'));
+          function makeEl(id) {
+            const listeners = {};
+            const classes = new Set();
+            return {
+              id, textContent: '', value: '', hidden: false, disabled: false, className: '', children: [],
+              classList: { add: (c) => classes.add(c), has: (c) => classes.has(c) },
+              addEventListener: (ev, fn) => { listeners[ev] = fn; },
+              appendChild(child) { this.children.push(child); },
+              replaceChildren() { this.children = []; },
+              _listeners: listeners,
+            };
+          }
+          const ids = [
+            '#analysis-form', '#submit-button', '#result', '#error', '#content', '#content-type',
+            '#risk', '#score', '#score-breakdown', '#analysis-meta', '#analysis-mode',
+            '#ml-overall-status', '#model-version', '#ml-statuses', '#embedded-url-warning',
+            '#factors-section', '#factors', '#findings', '#disclaimer'
+          ];
+          const elements = Object.fromEntries(ids.map((id) => [id, makeEl(id)]));
+          const doc = { querySelector: (s) => elements[s] || null, createElement: (t) => makeEl(t) };
+          async function renderPayload(payload, type) {
+            elements['#content'].value = 'sample';
+            elements['#content-type'].value = type;
+            vm.runInNewContext(code, {
+              document: doc,
+              fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(payload) }),
+              Error, Array, Object, String, Number, JSON, Math,
+            });
+            await elements['#analysis-form']._listeners.submit({ preventDefault: () => {} });
+          }
+          (async () => {
+            await renderPayload(real.suspicious_url, 'url');
+            assert(elements['#result'].hidden === false);
+            assert(elements['#analysis-mode'].textContent.includes('hybrid_heuristic_ml'));
+            assert(elements['#model-version'].textContent.includes('url-v1.0.0'));
+            await renderPayload(real.embedded_url_message, 'message');
+            assert(elements['#result'].hidden === false);
+            assert(elements['#model-version'].textContent.includes('msg-v1.0.0+url-v1.0.0'));
+            assert(elements['#ml-statuses'].children.length === 2);
+            await renderPayload(real.malformed_url, 'url');
+            assert(elements['#ml-overall-status'].textContent.includes('skipped_invalid_input'));
+            await renderPayload(real.partial_failure_fallback.partial_embedded_url, 'message');
+            assert(elements['#analysis-mode'].textContent.includes('hybrid_partial_ml'));
+            console.log('REAL_FRONTEND_RENDER_OK');
+          })().catch((e) => { console.error(e); process.exit(1); });
+          "
+
       - name: Run complete pytest suite (fail on any skip or failure)
         working-directory: backend
         run: |
-          python -m pytest -v -rs --junitxml=pytest-report.xml
+          URL_PIN="$(sha256sum ../ml-models/url-classification/model.skops | awk '{print $1}')"
+          MSG_PIN="$(sha256sum ../ml-models/scam-detection/model.skops | awk '{print $1}')"
+          ML_E2E_REQUIRE_REAL=1 \
+          ML_MODELS_DIR="${PWD}/../ml-models" \
+          URL_MODEL_SHA256="${URL_PIN}" \
+          MESSAGE_MODEL_SHA256="${MSG_PIN}" \
+            python -m pytest -v -rs --junitxml=pytest-report.xml
           python -c "
           import xml.etree.ElementTree as ET
           root = ET.parse('pytest-report.xml').getroot()
