@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
+from app.ml.approved_types import APPROVED_MODEL_TYPES
 from app.ml.data_prep import (
     PHIUSIIL_LABEL_MAP,
     SMS_SPAM_LABEL_MAP,
@@ -154,21 +155,6 @@ def verify_datasets_and_isolation() -> None:
     summary.append(f"- PhiUSIIL clean rows: `{url_rep.final_rows}` (`train={len(ut)}`, `val={len(uv)}`, `test={len(ue)}`), `0` domain/URL leaks")
     summary.append("")
     _append_summary(summary)
-
-
-# Explicit caller-side allowlist of reviewed skops-reported types per model artifact.
-# Never auto-trust arbitrary types solely because metadata.json lists them.
-APPROVED_MODEL_TYPES: dict[str, frozenset[str]] = {
-    "url-classification": frozenset(
-        {"sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"}
-    ),
-    "scam-detection": frozenset(
-        {
-            "sklearn.calibration._CalibratedClassifier",
-            "sklearn.calibration._SigmoidCalibration",
-        }
-    ),
-}
 
 
 def verify_model_artifacts() -> None:

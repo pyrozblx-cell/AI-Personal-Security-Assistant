@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # OpenAPI docs: defaults to enabled outside production, disabled in production.
     enable_docs: bool | None = None
 
+    # Optional ML inference (strictly disabled by default; requires per-model SHA-256 pins).
+    enable_ml: bool = False
+    ml_models_dir: str | None = None
+    url_model_sha256: str | None = None
+    message_model_sha256: str | None = None
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:
