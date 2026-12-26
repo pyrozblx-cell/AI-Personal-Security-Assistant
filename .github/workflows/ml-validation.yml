@@ -70,6 +70,16 @@ jobs:
         working-directory: backend
         run: python -m app.ml.verify_artifacts --check-models
 
+      - name: Verify ModelRegistry loads real artifacts in clean inference-only venv
+        working-directory: backend
+        run: |
+          python -m venv /tmp/inference-venv
+          /tmp/inference-venv/bin/python -m pip install --upgrade pip
+          /tmp/inference-venv/bin/pip install -r requirements-inference.txt
+          echo "=== Clean inference-venv installed packages ==="
+          /tmp/inference-venv/bin/python -m pip freeze
+          /tmp/inference-venv/bin/python -m app.ml.verify_registry_integration
+
       - name: Run complete pytest suite (fail on any skip or failure)
         working-directory: backend
         run: |
