@@ -29,6 +29,9 @@ _SAFE_EXTRA_FIELDS = frozenset(
         "findings_count",
         "error_type",
         "retry_after",
+        "analysis_mode",
+        "model_version",
+        "ml_status",
     }
 )
 

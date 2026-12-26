@@ -24,7 +24,15 @@ def test_static_assets_load(asset_path):
 def test_health_endpoint():
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": app.version}
+    assert response.json() == {
+        "status": "ok",
+        "version": app.version,
+        "ml_status": {
+            "enabled": False,
+            "url_model": "disabled",
+            "message_model": "disabled",
+        },
+    }
 
 
 def test_analyze_valid_url():

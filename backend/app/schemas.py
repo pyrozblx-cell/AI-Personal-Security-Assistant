@@ -2,6 +2,26 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+SubModelStatusLiteral = Literal[
+    "disabled",
+    "unavailable",
+    "skipped_invalid_input",
+    "skipped_no_urls",
+    "inference_error",
+    "evaluated",
+]
+TopLevelMlStatusLiteral = Literal[
+    "disabled",
+    "unavailable",
+    "skipped_invalid_input",
+    "inference_error",
+    "partial",
+    "evaluated",
+]
+PublicModelStateLiteral = Literal["disabled", "loaded", "unavailable"]
+SignalBandLiteral = Literal["low", "moderate", "elevated"]
+AnalysisModeLiteral = Literal["heuristic_only", "hybrid_partial_ml", "hybrid_heuristic_ml"]
+
 
 class AnalysisRequest(BaseModel):
     content: str = Field(min_length=1, max_length=10000)
@@ -16,8 +36,68 @@ class AnalysisRequest(BaseModel):
         return value
 
 
+class FactorResponse(BaseModel):
+    code: str
+    source: Literal["heuristic", "ml"]
+    severity: Literal["info", "low", "medium", "high", "critical"]
+    weight: int = Field(ge=0)
+    contribution: int = Field(ge=0)
+    critical_floor: bool
+    message: str
+
+
+class SingleModelSignalResponse(BaseModel):
+    status: SubModelStatusLiteral
+    model_name: str
+    model_version: str | None = None
+    raw_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    band: SignalBandLiteral | None = None
+    note: str
+
+
+class EmbeddedUrlModelSignalResponse(BaseModel):
+    status: SubModelStatusLiteral
+    model_name: str
+    model_version: str | None = None
+    max_raw_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    band: SignalBandLiteral | None = None
+    evaluated_url_count: int = Field(default=0, ge=0)
+    skipped_url_count: int = Field(default=0, ge=0)
+    note: str
+
+
+class MlSignalResponse(BaseModel):
+    status: TopLevelMlStatusLiteral
+    ml_applied_delta: int = Field(default=0, ge=0)
+    floor_adjustment: int = Field(default=0, ge=0)
+    applied_delta: int = Field(default=0, ge=0)
+    overlap_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    skew_guard_applied: bool = False
+    url_model: SingleModelSignalResponse | None = None
+    message_model: SingleModelSignalResponse | None = None
+    embedded_url_model: EmbeddedUrlModelSignalResponse | None = None
+    embedded_url_warning: str | None = None
+
+
 class AnalysisResponse(BaseModel):
     risk_level: Literal["low", "medium", "high"]
     score: int = Field(ge=0, le=100)
     findings: list[str]
     disclaimer: str
+    analysis_mode: AnalysisModeLiteral = "heuristic_only"
+    heuristic_score: int | None = Field(default=None, ge=0, le=100)
+    ml_signal: MlSignalResponse | None = None
+    factors: list[FactorResponse] = Field(default_factory=list)
+    model_version: str | None = None
+
+
+class MlHealthStatus(BaseModel):
+    enabled: bool
+    url_model: PublicModelStateLiteral
+    message_model: PublicModelStateLiteral
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str
+    ml_status: MlHealthStatus

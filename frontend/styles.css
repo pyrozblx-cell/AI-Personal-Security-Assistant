@@ -4,6 +4,7 @@ body { margin: 0; min-height: 100vh; }
 .shell { width: min(760px, 92%); margin: 48px auto; }
 .eyebrow { color: #79c5bb; letter-spacing: .14em; font-size: .75rem; font-weight: 700; }
 h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.05; margin: 12px 0; }
+h3 { font-size: 1rem; margin: 20px 0 10px; color: #d6e2f0; }
 .intro { color: #aebaca; line-height: 1.6; }
 .panel { background: #192434; border: 1px solid #2c3a4d; border-radius: 16px; padding: 24px; margin-top: 24px; }
 label { display: block; margin: 18px 0 8px; font-weight: 600; }
@@ -13,6 +14,35 @@ button { margin-top: 16px; border: 0; border-radius: 9px; padding: 12px 20px; ba
 button:disabled { opacity: .6; cursor: wait; }
 .privacy, footer, .disclaimer { color: #aebaca; font-size: .88rem; line-height: 1.5; }
 .error { margin-top: 16px; padding: 12px 14px; border: 1px solid #d16666; border-radius: 9px; background: #361d24; color: #ffd6d6; font-size: .92rem; line-height: 1.45; }
-.result li { margin: 10px 0; line-height: 1.45; }
-#risk { font-weight: 800; text-transform: uppercase; }
+.result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
+.risk-badge { display: inline-block; margin: 0; padding: 6px 12px; border-radius: 999px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; background: #26364b; color: #e8edf5; }
+.risk-badge.risk-low { background: #183a34; color: #8de6d7; border: 1px solid #2f7d70; }
+.risk-badge.risk-medium { background: #3f3116; color: #ffd580; border: 1px solid #8a6b28; }
+.risk-badge.risk-high { background: #411d24; color: #ff9ea8; border: 1px solid #a63d4d; }
+.score-line { margin: 0; font-size: 1.05rem; font-weight: 600; color: #e8edf5; }
+.meta-grid { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #131c29; border: 1px solid #28364a; }
+.meta-item { margin: 0; font-size: .88rem; color: #c4d0e0; }
+.status-chips { list-style: none; padding: 0; margin: 10px 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.status-chip { margin: 0; padding: 5px 10px; border-radius: 8px; font-size: .82rem; background: #131c29; border: 1px solid #304158; color: #c8d5e6; }
+.status-chip.status-evaluated { border-color: #2f7d70; color: #9de8dc; }
+.status-chip.status-unavailable, .status-chip.status-inference_error { border-color: #8a6b28; color: #ffd580; }
+.status-chip.status-disabled, .status-chip.status-skipped_no_urls, .status-chip.status-skipped_invalid_input { border-color: #40516a; color: #aebaca; }
+.warning-box { margin: 14px 0; padding: 12px 14px; border: 1px solid #b5892f; border-radius: 9px; background: #332711; color: #ffe1a3; font-size: .92rem; line-height: 1.48; }
+.score-breakdown { margin: 12px 0; padding: 10px 14px; border-radius: 9px; background: #131c29; border: 1px solid #2c3a4d; color: #c8d5e6; font-size: .9rem; line-height: 1.45; }
+.factors-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.factor-item { padding: 10px 12px; border-radius: 9px; background: #131c29; border: 1px solid #28364a; line-height: 1.45; }
+.factor-header { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; align-items: center; }
+.factor-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #26364b; color: #d6e2f0; }
+.factor-tag.source-heuristic { background: #22354a; color: #9dc5f0; }
+.factor-tag.source-ml { background: #2b294c; color: #c5bdf8; }
+.factor-tag.floor-tag { background: #4a232b; color: #ffb3bc; border: 1px solid #a63d4d; }
+.factor-tag.delta-tag { background: #1c3633; color: #9de8dc; }
+.factor-tag.excluded-tag { background: #362c17; color: #ffe09e; }
+.factor-msg { margin: 0; font-size: .9rem; color: #dce5f2; }
+.result #findings li { margin: 10px 0; line-height: 1.45; }
 footer { margin: 28px 0; }
+@media (max-width: 560px) {
+  .shell { margin: 24px auto; }
+  .panel { padding: 18px; }
+  .result-summary { flex-direction: column; align-items: flex-start; }
+}

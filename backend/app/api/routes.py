@@ -8,7 +8,7 @@ from app.core.rate_limit import (
     SlidingWindowRateLimiter,
     get_client_identifier,
 )
-from app.schemas import AnalysisRequest, AnalysisResponse
+from app.schemas import AnalysisRequest, AnalysisResponse, HealthResponse, MlHealthStatus
 from app.services.analyzer import analyze_input
 
 logger = logging.getLogger("security_assistant.api")
@@ -26,9 +26,27 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
         response.headers["X-RateLimit-Limit"] = str(rate_limiter.max_requests)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
 
-    @router.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "version": settings.app_version}
+    @router.get("/health", response_model=HealthResponse)
+    def health(request: Request) -> HealthResponse:
+        registry = getattr(request.app.state, "model_registry", None)
+        if registry is None:
+            ml_status = MlHealthStatus(
+                enabled=False,
+                url_model="disabled",
+                message_model="disabled",
+            )
+        else:
+            raw_status = registry.public_health_status()
+            ml_status = MlHealthStatus(
+                enabled=bool(raw_status["enabled"]),
+                url_model=raw_status["url_model"],
+                message_model=raw_status["message_model"],
+            )
+        return HealthResponse(
+            status="ok",
+            version=settings.app_version,
+            ml_status=ml_status,
+        )
 
     @router.post(
         "/analyze",
@@ -36,7 +54,8 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
         dependencies=[Depends(enforce_analyze_rate_limit)],
     )
     def analyze(request_payload: AnalysisRequest, request: Request) -> AnalysisResponse:
-        result = analyze_input(request_payload)
+        registry = getattr(request.app.state, "model_registry", None)
+        result = analyze_input(request_payload, registry=registry)
         # Never log raw submitted URLs or message contents.
         logger.info(
             "Analysis completed",
@@ -47,6 +66,9 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
                 "risk_level": result.risk_level,
                 "score": result.score,
                 "findings_count": len(result.findings),
+                "analysis_mode": result.analysis_mode,
+                "model_version": result.model_version,
+                "ml_status": result.ml_signal.status if result.ml_signal else "disabled",
             },
         )
         return result

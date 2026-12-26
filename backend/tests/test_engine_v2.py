@@ -320,11 +320,27 @@ def test_api_response_schema_compatibility():
     )
     assert response.status_code == 200
     data = response.json()
-    assert set(data.keys()) == {"risk_level", "score", "findings", "disclaimer"}
+    assert set(data.keys()) == {
+        "risk_level",
+        "score",
+        "findings",
+        "disclaimer",
+        "analysis_mode",
+        "heuristic_score",
+        "ml_signal",
+        "factors",
+        "model_version",
+    }
     assert data["risk_level"] == "high"
     assert isinstance(data["score"], int) and 0 <= data["score"] <= 100
     assert isinstance(data["findings"], list) and len(data["findings"]) >= 1
     assert isinstance(data["disclaimer"], str) and data["disclaimer"]
+    assert data["analysis_mode"] == "heuristic_only"
+    assert isinstance(data["heuristic_score"], int) and 0 <= data["heuristic_score"] <= 100
+    assert isinstance(data["ml_signal"], dict)
+    assert data["ml_signal"]["status"] == "disabled"
+    assert isinstance(data["factors"], list) and len(data["factors"]) >= 1
+    assert data["model_version"] is None
 
 
 def test_api_embedded_url_and_homograph_end_to_end():

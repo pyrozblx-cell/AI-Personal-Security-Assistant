@@ -11,7 +11,7 @@
     <header>
       <p class="eyebrow">PERSONAL CYBERSECURITY TOOLKIT</p>
       <h1>AI Personal Security Assistant</h1>
-      <p class="intro">Check suspicious links and messages with a transparent baseline risk analysis.</p>
+      <p class="intro">Check suspicious links and messages with transparent rule-based heuristics and optional offline pattern models.</p>
     </header>
 
     <section class="panel" aria-labelledby="analyze-title">
@@ -28,13 +28,34 @@
         <button type="submit" id="submit-button">Analyze</button>
       </form>
       <p class="error" id="error" role="alert" hidden></p>
-      <p class="privacy">Your submission is analyzed in memory and is not saved by this starter app.</p>
+      <p class="privacy">Your submission is analyzed in memory and is not saved by this application.</p>
     </section>
 
     <section class="panel result" id="result" aria-live="polite" hidden>
       <h2>Analysis result</h2>
-      <p id="risk"></p>
-      <p id="score"></p>
+      <div class="result-summary">
+        <p id="risk" class="risk-badge"></p>
+        <p id="score" class="score-line"></p>
+      </div>
+
+      <div id="analysis-meta" class="meta-grid" hidden>
+        <p id="analysis-mode" class="meta-item"></p>
+        <p id="ml-overall-status" class="meta-item"></p>
+        <p id="model-version" class="meta-item" hidden></p>
+      </div>
+
+      <ul id="ml-statuses" class="status-chips" aria-label="Model statuses" hidden></ul>
+
+      <div id="embedded-url-warning" class="warning-box" role="note" hidden></div>
+
+      <div id="score-breakdown" class="score-breakdown" hidden></div>
+
+      <div id="factors-section" class="factors-section" hidden>
+        <h3>Explainable factors</h3>
+        <ul id="factors" class="factors-list"></ul>
+      </div>
+
+      <h3>Findings summary</h3>
       <ul id="findings"></ul>
       <p class="disclaimer" id="disclaimer"></p>
     </section>

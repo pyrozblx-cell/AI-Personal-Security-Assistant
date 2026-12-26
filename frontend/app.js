@@ -48,6 +48,204 @@ async function parseResponseBody(response) {
   }
 }
 
+function formatModeLabel(mode) {
+  if (mode === "hybrid_heuristic_ml") return "hybrid_heuristic_ml (heuristics + ML)";
+  if (mode === "hybrid_partial_ml") return "hybrid_partial_ml (heuristics + partial ML)";
+  return "heuristic_only (heuristics only)";
+}
+
+function createTag(text, className) {
+  const tag = document.createElement("span");
+  tag.className = className ? `factor-tag ${className}` : "factor-tag";
+  tag.textContent = text;
+  return tag;
+}
+
+function buildStatusChip(label, modelData, isEmbedded) {
+  if (!modelData || typeof modelData !== "object") return null;
+  const status = typeof modelData.status === "string" ? modelData.status : "unknown";
+  const parts = [`${label}: ${status}`];
+
+  if (modelData.model_version) {
+    parts.push(`v=${modelData.model_version}`);
+  }
+  const scoreKey = isEmbedded ? "max_raw_score" : "raw_score";
+  if (typeof modelData[scoreKey] === "number" && Number.isFinite(modelData[scoreKey])) {
+    const scorePct = Math.round(modelData[scoreKey] * 100);
+    const bandText = modelData.band ? `, ${modelData.band}` : "";
+    parts.push(`score=${scorePct}/100${bandText}`);
+  }
+  if (isEmbedded && typeof modelData.evaluated_url_count === "number") {
+    const skipped = typeof modelData.skipped_url_count === "number" ? modelData.skipped_url_count : 0;
+    parts.push(`urls=${modelData.evaluated_url_count} evaluated, ${skipped} skipped`);
+  }
+
+  const chip = document.createElement("li");
+  chip.className = `status-chip status-${status.replace(/[^a-z0-9_]/gi, "")}`;
+  chip.textContent = parts.join(" · ");
+  return chip;
+}
+
+function renderScoreSummary(data, mode, mlSignal) {
+  const scoreEl = document.querySelector("#score");
+  const breakdownEl = document.querySelector("#score-breakdown");
+  const finalScore = typeof data.score === "number" ? data.score : 0;
+  const heuristicScore = typeof data.heuristic_score === "number" ? data.heuristic_score : null;
+  const mlDelta = mlSignal && typeof mlSignal.ml_applied_delta === "number" ? mlSignal.ml_applied_delta : 0;
+  const floorAdj = mlSignal && typeof mlSignal.floor_adjustment === "number" ? mlSignal.floor_adjustment : 0;
+
+  if (mode === "hybrid_heuristic_ml") {
+    scoreEl.textContent = `Combined risk score: ${finalScore}/100`;
+  } else if (mode === "hybrid_partial_ml") {
+    scoreEl.textContent = `Partial hybrid risk score: ${finalScore}/100`;
+  } else {
+    scoreEl.textContent = `Heuristic score: ${finalScore}/100`;
+  }
+
+  const details = [];
+  if (heuristicScore !== null) {
+    details.push(`Heuristic baseline: ${heuristicScore}/100`);
+  }
+  if (mlDelta > 0) {
+    details.push(`ML contribution: +${mlDelta}`);
+  }
+  if (floorAdj > 0) {
+    details.push(`Critical floor adjustment: +${floorAdj} (not an ML contribution)`);
+  }
+  if (mode !== "heuristic_only" && mlDelta === 0) {
+    details.push("ML contribution: +0");
+  }
+
+  if (details.length > 0 && (mode !== "heuristic_only" || floorAdj > 0 || heuristicScore !== null)) {
+    breakdownEl.textContent = details.join(" · ");
+    breakdownEl.hidden = false;
+  } else {
+    breakdownEl.textContent = "";
+    breakdownEl.hidden = true;
+  }
+}
+
+function renderMlMetadata(data, mode, mlSignal) {
+  const metaBox = document.querySelector("#analysis-meta");
+  const modeEl = document.querySelector("#analysis-mode");
+  const mlStatusEl = document.querySelector("#ml-overall-status");
+  const versionEl = document.querySelector("#model-version");
+  const chipsList = document.querySelector("#ml-statuses");
+  const warningBox = document.querySelector("#embedded-url-warning");
+
+  modeEl.textContent = `Mode: ${formatModeLabel(mode)}`;
+  const overallStatus = mlSignal && typeof mlSignal.status === "string" ? mlSignal.status : "disabled";
+  mlStatusEl.textContent = `ML status: ${overallStatus}`;
+
+  if (typeof data.model_version === "string" && data.model_version.trim()) {
+    versionEl.textContent = `Model version: ${data.model_version}`;
+    versionEl.hidden = false;
+  } else {
+    versionEl.textContent = "";
+    versionEl.hidden = true;
+  }
+  metaBox.hidden = false;
+
+  chipsList.replaceChildren();
+  if (mlSignal && typeof mlSignal === "object") {
+    const chips = [
+      buildStatusChip("URL model", mlSignal.url_model, false),
+      buildStatusChip("Message model", mlSignal.message_model, false),
+      buildStatusChip("Embedded URL model", mlSignal.embedded_url_model, true),
+    ].filter(Boolean);
+    chips.forEach((chip) => chipsList.appendChild(chip));
+    chipsList.hidden = chips.length === 0;
+  } else {
+    chipsList.hidden = true;
+  }
+
+  if (mlSignal && typeof mlSignal.embedded_url_warning === "string" && mlSignal.embedded_url_warning.trim()) {
+    warningBox.textContent = mlSignal.embedded_url_warning;
+    warningBox.hidden = false;
+  } else {
+    warningBox.textContent = "";
+    warningBox.hidden = true;
+  }
+}
+
+function renderFactors(factors) {
+  const section = document.querySelector("#factors-section");
+  const list = document.querySelector("#factors");
+  list.replaceChildren();
+
+  if (!Array.isArray(factors) || factors.length === 0) {
+    section.hidden = true;
+    return;
+  }
+
+  factors.forEach((factor) => {
+    if (!factor || typeof factor !== "object") return;
+    const item = document.createElement("li");
+    item.className = "factor-item";
+
+    const header = document.createElement("div");
+    header.className = "factor-header";
+
+    const source = factor.source === "ml" ? "ml" : "heuristic";
+    header.appendChild(createTag(source, `source-${source}`));
+
+    if (typeof factor.severity === "string" && factor.severity.trim()) {
+      header.appendChild(createTag(factor.severity, ""));
+    }
+
+    if (factor.critical_floor === true) {
+      header.appendChild(createTag("critical floor", "floor-tag"));
+    }
+
+    if (factor.code === "ml_embedded_url_supporting") {
+      header.appendChild(createTag("excluded from score", "excluded-tag"));
+    } else if (typeof factor.contribution === "number" && factor.contribution > 0) {
+      const label = factor.code === "critical_floor_adjustment"
+        ? `floor +${factor.contribution}`
+        : `+${factor.contribution}`;
+      header.appendChild(createTag(label, factor.critical_floor ? "floor-tag" : "delta-tag"));
+    }
+
+    const msg = document.createElement("p");
+    msg.className = "factor-msg";
+    msg.textContent = typeof factor.message === "string" ? factor.message : String(factor.code || "");
+
+    item.appendChild(header);
+    item.appendChild(msg);
+    list.appendChild(item);
+  });
+
+  section.hidden = list.children.length === 0;
+}
+
+function renderResult(data) {
+  const riskEl = document.querySelector("#risk");
+  const riskLevel = typeof data.risk_level === "string" ? data.risk_level : "unknown";
+  riskEl.textContent = `Risk level: ${riskLevel}`;
+  riskEl.className = "risk-badge";
+  if (riskLevel === "low" || riskLevel === "medium" || riskLevel === "high") {
+    riskEl.classList.add(`risk-${riskLevel}`);
+  }
+
+  const mode = typeof data.analysis_mode === "string" ? data.analysis_mode : "heuristic_only";
+  const mlSignal = data.ml_signal && typeof data.ml_signal === "object" ? data.ml_signal : null;
+
+  renderScoreSummary(data, mode, mlSignal);
+  renderMlMetadata(data, mode, mlSignal);
+  renderFactors(data.factors);
+
+  const findingsList = document.querySelector("#findings");
+  findingsList.replaceChildren();
+  data.findings.forEach((finding) => {
+    const item = document.createElement("li");
+    item.textContent = String(finding);
+    findingsList.appendChild(item);
+  });
+
+  document.querySelector("#disclaimer").textContent = typeof data.disclaimer === "string" ? data.disclaimer : "";
+  result.hidden = false;
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearError();
@@ -81,17 +279,7 @@ form.addEventListener("submit", async (event) => {
       throw new Error("Received an unexpected non-JSON or incomplete response from the server.");
     }
 
-    document.querySelector("#risk").textContent = `Risk level: ${data.risk_level}`;
-    document.querySelector("#score").textContent = `Heuristic score: ${data.score}/100`;
-    const list = document.querySelector("#findings");
-    list.replaceChildren();
-    data.findings.forEach((finding) => {
-      const item = document.createElement("li");
-      item.textContent = finding;
-      list.appendChild(item);
-    });
-    document.querySelector("#disclaimer").textContent = data.disclaimer;
-    result.hidden = false;
+    renderResult(data);
   } catch (error) {
     showError(error instanceof Error ? error.message : "An unexpected error occurred.");
   } finally {

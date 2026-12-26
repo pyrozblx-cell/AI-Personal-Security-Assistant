@@ -1,4 +1,6 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -16,6 +18,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.rate_limit import SlidingWindowRateLimiter
+from app.ml.registry import ModelRegistry
 
 
 def resolve_frontend_dir(base_file: Path | None = None, configured_dir: str | None = None) -> Path:
@@ -50,6 +53,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     redoc_url = "/redoc" if active_settings.docs_enabled else None
     openapi_url = "/openapi.json" if active_settings.docs_enabled else None
 
+    registry = ModelRegistry(active_settings)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.model_registry.load()
+        yield
+
     application = FastAPI(
         title=active_settings.app_name,
         description="Educational baseline for suspicious URL and message analysis.",
@@ -57,7 +67,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_url=openapi_url,
+        lifespan=lifespan,
     )
+    application.state.model_registry = registry
 
     register_exception_handlers(application)
 
