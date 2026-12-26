@@ -218,6 +218,39 @@ function renderFactors(factors) {
   section.hidden = list.children.length === 0;
 }
 
+function renderThreatIntel(intel) {
+  const section = document.querySelector("#threat-intel-section");
+  const summaryEl = document.querySelector("#threat-intel-summary");
+  const listEl = document.querySelector("#threat-intel-indicators");
+  const limEl = document.querySelector("#threat-intel-limitations");
+  if (!section || !summaryEl || !listEl || !limEl) return;
+
+  listEl.replaceChildren();
+  if (!intel || typeof intel !== "object" || intel.status === "disabled") {
+    section.hidden = true;
+    return;
+  }
+
+  const parts = [`Source: ${intel.source || "unknown"}`, `Status: ${intel.status || "unknown"}`];
+  if (typeof intel.domain_age_days === "number") {
+    parts.push(`Domain age: ${intel.domain_age_days} day(s)`);
+  }
+  if (intel.cached === true) {
+    parts.push("cached");
+  }
+  summaryEl.textContent = `${parts.join(" · ")}${intel.summary ? " — " + intel.summary : ""}`;
+
+  if (Array.isArray(intel.indicators)) {
+    intel.indicators.forEach((ind) => {
+      const item = document.createElement("li");
+      item.textContent = String(ind);
+      listEl.appendChild(item);
+    });
+  }
+  limEl.textContent = typeof intel.limitations === "string" ? intel.limitations : "";
+  section.hidden = false;
+}
+
 function renderResult(data) {
   const riskEl = document.querySelector("#risk");
   const riskLevel = typeof data.risk_level === "string" ? data.risk_level : "unknown";
@@ -232,6 +265,7 @@ function renderResult(data) {
 
   renderScoreSummary(data, mode, mlSignal);
   renderMlMetadata(data, mode, mlSignal);
+  renderThreatIntel(data.threat_intel);
   renderFactors(data.factors);
 
   const findingsList = document.querySelector("#findings");

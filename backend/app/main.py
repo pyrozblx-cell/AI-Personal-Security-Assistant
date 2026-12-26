@@ -19,6 +19,7 @@ from app.core.middleware import (
 )
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.ml.registry import ModelRegistry
+from app.services.threat_intel import ThreatIntelService
 
 
 def resolve_frontend_dir(base_file: Path | None = None, configured_dir: str | None = None) -> Path:
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     openapi_url = "/openapi.json" if active_settings.docs_enabled else None
 
     registry = ModelRegistry(active_settings)
+    threat_intel_service = ThreatIntelService(active_settings)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -70,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.model_registry = registry
+    application.state.threat_intel_service = threat_intel_service
 
     register_exception_handlers(application)
 

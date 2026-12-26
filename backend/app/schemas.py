@@ -79,6 +79,29 @@ class MlSignalResponse(BaseModel):
     embedded_url_warning: str | None = None
 
 
+class ThreatIntelResponse(BaseModel):
+    source: str
+    status: Literal[
+        "disabled",
+        "local_only",
+        "clean",
+        "suspicious",
+        "malicious",
+        "unavailable",
+        "timeout",
+        "error",
+        "rate_limited",
+        "skipped_invalid_input",
+    ]
+    indicators: list[str] = Field(default_factory=list)
+    reputation_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    domain_age_days: int | None = Field(default=None, ge=0)
+    cached: bool = False
+    checked_at_utc: str
+    summary: str
+    limitations: str
+
+
 class AnalysisResponse(BaseModel):
     risk_level: Literal["low", "medium", "high"]
     score: int = Field(ge=0, le=100)
@@ -89,6 +112,7 @@ class AnalysisResponse(BaseModel):
     ml_signal: MlSignalResponse | None = None
     factors: list[FactorResponse] = Field(default_factory=list)
     model_version: str | None = None
+    threat_intel: ThreatIntelResponse | None = None
 
 
 class MlHealthStatus(BaseModel):
@@ -97,7 +121,13 @@ class MlHealthStatus(BaseModel):
     message_model: PublicModelStateLiteral
 
 
+class ThreatIntelHealthStatus(BaseModel):
+    enabled: bool
+    provider: str
+
+
 class HealthResponse(BaseModel):
     status: str
     version: str
     ml_status: MlHealthStatus
+    threat_intel_status: ThreatIntelHealthStatus | None = None

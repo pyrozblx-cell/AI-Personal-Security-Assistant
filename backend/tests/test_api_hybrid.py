@@ -134,6 +134,10 @@ def test_default_app_is_heuristic_only_and_health_reports_disabled():
                 "url_model": "disabled",
                 "message_model": "disabled",
             },
+            "threat_intel_status": {
+                "enabled": False,
+                "provider": "disabled",
+            },
         }
 
         res = client.post(

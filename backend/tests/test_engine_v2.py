@@ -330,6 +330,7 @@ def test_api_response_schema_compatibility():
         "ml_signal",
         "factors",
         "model_version",
+        "threat_intel",
     }
     assert data["risk_level"] == "high"
     assert isinstance(data["score"], int) and 0 <= data["score"] <= 100

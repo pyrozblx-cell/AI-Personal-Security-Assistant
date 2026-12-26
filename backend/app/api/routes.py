@@ -8,7 +8,14 @@ from app.core.rate_limit import (
     SlidingWindowRateLimiter,
     get_client_identifier,
 )
-from app.schemas import AnalysisRequest, AnalysisResponse, HealthResponse, MlHealthStatus
+from app.schemas import (
+    AnalysisRequest,
+    AnalysisResponse,
+    HealthResponse,
+    MlHealthStatus,
+    ThreatIntelHealthStatus,
+    ThreatIntelResponse,
+)
 from app.services.analyzer import analyze_input
 
 logger = logging.getLogger("security_assistant.api")
@@ -42,10 +49,20 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
                 url_model=raw_status["url_model"],
                 message_model=raw_status["message_model"],
             )
+        ti_service = getattr(request.app.state, "threat_intel_service", None)
+        if ti_service is None:
+            ti_status = ThreatIntelHealthStatus(enabled=False, provider="disabled")
+        else:
+            raw_ti = ti_service.public_health_status()
+            ti_status = ThreatIntelHealthStatus(
+                enabled=bool(raw_ti["enabled"]),
+                provider=str(raw_ti["provider"]),
+            )
         return HealthResponse(
             status="ok",
             version=settings.app_version,
             ml_status=ml_status,
+            threat_intel_status=ti_status,
         )
 
     @router.post(
@@ -56,6 +73,24 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
     def analyze(request_payload: AnalysisRequest, request: Request) -> AnalysisResponse:
         registry = getattr(request.app.state, "model_registry", None)
         result = analyze_input(request_payload, registry=registry)
+        ti_service = getattr(request.app.state, "threat_intel_service", None)
+        if ti_service is not None and request_payload.content_type == "url" and settings.enable_threat_intel:
+            ti = ti_service.analyze_url(request_payload.content)
+            result = result.model_copy(
+                update={
+                    "threat_intel": ThreatIntelResponse(
+                        source=ti.source,
+                        status=ti.status,
+                        indicators=ti.indicators,
+                        reputation_score=ti.reputation_score,
+                        domain_age_days=ti.domain_age_days,
+                        cached=ti.cached,
+                        checked_at_utc=ti.checked_at_utc,
+                        summary=ti.summary,
+                        limitations=ti.limitations,
+                    )
+                }
+            )
         # Never log raw submitted URLs or message contents.
         logger.info(
             "Analysis completed",

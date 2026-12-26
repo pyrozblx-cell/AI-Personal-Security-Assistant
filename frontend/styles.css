@@ -28,6 +28,9 @@ button:disabled { opacity: .6; cursor: wait; }
 .status-chip.status-unavailable, .status-chip.status-inference_error { border-color: #8a6b28; color: #ffd580; }
 .status-chip.status-disabled, .status-chip.status-skipped_no_urls, .status-chip.status-skipped_invalid_input { border-color: #40516a; color: #aebaca; }
 .warning-box { margin: 14px 0; padding: 12px 14px; border: 1px solid #b5892f; border-radius: 9px; background: #332711; color: #ffe1a3; font-size: .92rem; line-height: 1.48; }
+.intel-box { margin: 14px 0; padding: 12px 14px; border: 1px solid #355070; border-radius: 9px; background: #142030; color: #d6e4f5; font-size: .9rem; line-height: 1.45; }
+.intel-box h3 { margin-top: 0; font-size: .95rem; }
+.intel-list { margin: 8px 0; padding-left: 18px; }
 .score-breakdown { margin: 12px 0; padding: 10px 14px; border-radius: 9px; background: #131c29; border: 1px solid #2c3a4d; color: #c8d5e6; font-size: .9rem; line-height: 1.45; }
 .factors-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .factor-item { padding: 10px 12px; border-radius: 9px; background: #131c29; border: 1px solid #28364a; line-height: 1.45; }

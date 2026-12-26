@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     url_model_sha256: str | None = None
     message_model_sha256: str | None = None
 
+    # Optional threat intelligence (strictly disabled by default; works offline when local_only).
+    enable_threat_intel: bool = False
+    threat_intel_provider: Literal["local_only", "virustotal", "custom_json"] = "local_only"
+    threat_intel_api_key: str | None = None
+    threat_intel_base_url: str | None = None
+    threat_intel_timeout_seconds: float = Field(default=3.0, ge=0.5, le=15.0)
+    threat_intel_cache_ttl_seconds: int = Field(default=300, ge=10, le=86_400)
+    threat_intel_cache_max_entries: int = Field(default=1_000, ge=10, le=50_000)
+    threat_intel_rate_limit_requests: int = Field(default=20, ge=1)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:

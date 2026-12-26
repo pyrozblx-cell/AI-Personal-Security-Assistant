@@ -32,6 +32,10 @@ def test_health_endpoint():
             "url_model": "disabled",
             "message_model": "disabled",
         },
+        "threat_intel_status": {
+            "enabled": False,
+            "provider": "disabled",
+        },
     }
 
 
