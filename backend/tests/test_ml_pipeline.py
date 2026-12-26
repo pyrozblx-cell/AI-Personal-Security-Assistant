@@ -292,7 +292,56 @@ def test_load_model_artifact_rejects_tampered_checksum(tmp_path: Path):
         load_model_artifact(tmp_path)
 
 
+class _CustomThresholdWrapper:
+    """Module-level custom type used to verify skops untrusted-type enforcement."""
+
+    def __init__(self, estimator, threshold: float = 0.5) -> None:
+        self.estimator = estimator
+        self.threshold = threshold
+
+
 def test_load_model_artifact_rejects_unexpected_trusted_types(tmp_path: Path):
+    _require_full_sklearn_and_skops()
+    import skops.io as sio
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from app.ml.artifacts import load_model_artifact, save_model_artifact
+
+    base_model = Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression())])
+    base_model.fit(np.array([[0.0], [1.0], [2.0], [3.0]]), np.array([0, 0, 1, 1]))
+    wrapped = _CustomThresholdWrapper(base_model, threshold=0.5)
+    model_path, meta_path, digest = save_model_artifact(
+        wrapped, tmp_path, {"model_version": "types-test"}
+    )
+
+    # Confirm the fixture genuinely introduces at least one untrusted type in skops.
+    detected_untrusted = sio.get_untrusted_types(file=model_path)
+    assert detected_untrusted, "Test fixture must contain at least one skops untrusted type."
+    assert any("_CustomThresholdWrapper" in t for t in detected_untrusted)
+
+    # 1. Even if listed in metadata.json, arbitrary types must NOT be auto-trusted.
+    with pytest.raises(ValueError, match="unapproved types"):
+        load_model_artifact(tmp_path, expected_sha256=digest)
+
+    # 2. Removing the required type from metadata["trusted_types"] must reject the artifact.
+    original_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    stripped_meta = {**original_meta, "trusted_types": []}
+    meta_path.write_text(json.dumps(stripped_meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected types"):
+        load_model_artifact(tmp_path, expected_sha256=digest, approved_types=detected_untrusted)
+
+    # 3. Loading succeeds only when metadata declares the type AND the caller approves it.
+    meta_path.write_text(json.dumps(original_meta), encoding="utf-8")
+    loaded, _ = load_model_artifact(
+        tmp_path, expected_sha256=digest, approved_types=detected_untrusted
+    )
+    assert isinstance(loaded, _CustomThresholdWrapper)
+    assert loaded.threshold == 0.5
+
+
+def test_load_model_artifact_rejects_malformed_metadata_schema(tmp_path: Path):
     _require_full_sklearn_and_skops()
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import Pipeline
@@ -302,12 +351,20 @@ def test_load_model_artifact_rejects_unexpected_trusted_types(tmp_path: Path):
 
     model = Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression())])
     model.fit(np.array([[0.0], [1.0], [2.0], [3.0]]), np.array([0, 0, 1, 1]))
-    save_model_artifact(model, tmp_path, {"model_version": "types-test"})
+    _, meta_path, _ = save_model_artifact(model, tmp_path, {"model_version": "schema-test"})
+    original = json.loads(meta_path.read_text(encoding="utf-8"))
 
-    meta_path = tmp_path / "metadata.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["trusted_types"] = []
-    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    bad_types = {**original, "trusted_types": "not-a-list"}
+    meta_path.write_text(json.dumps(bad_types), encoding="utf-8")
+    with pytest.raises(ValueError, match="trusted_types"):
+        load_model_artifact(tmp_path)
 
-    with pytest.raises(ValueError, match="unexpected types"):
+    bad_type_entry = {**original, "trusted_types": [""]}
+    meta_path.write_text(json.dumps(bad_type_entry), encoding="utf-8")
+    with pytest.raises(ValueError, match="trusted_types"):
+        load_model_artifact(tmp_path)
+
+    missing_hash = {k: v for k, v in original.items() if k != "artifact_sha256"}
+    meta_path.write_text(json.dumps(missing_hash), encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact_sha256"):
         load_model_artifact(tmp_path)
