@@ -186,18 +186,25 @@ def _score_to_risk_level(score: int) -> RiskLevel:
     return "low"
 
 
+def _is_valid_raw_score(score: object) -> bool:
+    """Return True iff ``score`` is a finite real numeric value in ``[0.0, 1.0]``."""
+    if score is None or isinstance(score, bool) or not isinstance(score, (int, float)):
+        return False
+    # Check bounds before converting/calling math.isfinite() so huge ints (e.g. 10**1000)
+    # never raise OverflowError.
+    try:
+        if not (0.0 <= score <= 1.0):
+            return False
+        return math.isfinite(float(score))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _normalize_outcome(outcome: ModelOutcome) -> ModelOutcome:
     """Downgrade inconsistent 'evaluated' outcomes missing a valid finite [0, 1] score."""
     if outcome.status != "evaluated":
         return outcome
-    score = outcome.raw_score
-    if (
-        score is None
-        or isinstance(score, bool)
-        or not isinstance(score, (int, float))
-        or not math.isfinite(score)
-        or not (0.0 <= float(score) <= 1.0)
-    ):
+    if not _is_valid_raw_score(outcome.raw_score):
         return ModelOutcome(
             status="inference_error",
             model_version=None,

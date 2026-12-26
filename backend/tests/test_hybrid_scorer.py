@@ -421,7 +421,10 @@ def test_hybrid_scorer_module_imports_zero_heavy_ml_libraries():
 # --- 6. Regression tests: evaluated outcome with missing or invalid raw_score ---
 
 
-@pytest.mark.parametrize("bad_score", [None, float("nan"), float("inf"), -0.1, 1.1])
+@pytest.mark.parametrize(
+    "bad_score",
+    [None, True, False, "0.5", float("nan"), float("inf"), float("-inf"), -0.1, 1.1, 10**1000, -(10**1000)],
+)
 def test_url_evaluated_with_missing_or_invalid_score_falls_back(bad_score):
     res = fuse_url_analysis(
         [Finding("url_shortener", 28, "Shortener")],
@@ -441,11 +444,12 @@ def test_url_evaluated_with_missing_or_invalid_score_falls_back(bad_score):
     assert res.score == 28
 
 
-def test_message_evaluated_with_none_score_falls_back_to_heuristic():
+@pytest.mark.parametrize("bad_score", [None, 10**1000, -(10**1000), float("nan"), True])
+def test_message_evaluated_with_invalid_score_falls_back_to_heuristic(bad_score):
     res = fuse_message_analysis(
         [Finding("urgency_pressure", 25, "Urgency")],
         enable_ml=True,
-        message_outcome=ModelOutcome(status="evaluated", model_version="msg-v1.0.0", raw_score=None),
+        message_outcome=ModelOutcome(status="evaluated", model_version="msg-v1.0.0", raw_score=bad_score),
         embedded_url_outcome=ModelOutcome(status="skipped_no_urls"),
     )
     _assert_invariants(res)
