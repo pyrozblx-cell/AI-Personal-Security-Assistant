@@ -131,3 +131,31 @@ class HealthResponse(BaseModel):
     version: str
     ml_status: MlHealthStatus
     threat_intel_status: ThreatIntelHealthStatus | None = None
+
+
+class AuthCredentialsRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=32)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class UserResponse(BaseModel):
+    user_id: str
+    username: str
+    created_at_utc: str
+
+
+class HistoryItemResponse(BaseModel):
+    item_id: str
+    content_type: Literal["url", "message"]
+    content_sha256: str
+    content_length: int
+    risk_level: Literal["low", "medium", "high"]
+    score: int
+    analysis_mode: AnalysisModeLiteral
+    findings_count: int
+    created_at_utc: str
+    expires_at_utc: str
+
+
+class HistoryListResponse(BaseModel):
+    items: list[HistoryItemResponse]

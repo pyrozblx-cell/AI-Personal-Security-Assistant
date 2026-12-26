@@ -59,6 +59,16 @@ class Settings(BaseSettings):
     threat_intel_cache_max_entries: int = Field(default=1_000, ge=10, le=50_000)
     threat_intel_rate_limit_requests: int = Field(default=20, ge=1)
 
+    # Optional user accounts & privacy-safe analysis history (disabled by default; guest mode intact).
+    enable_auth: bool = False
+    auth_db_path: str | None = None
+    session_ttl_seconds: int = Field(default=3_600, ge=60, le=604_800)
+    cookie_secure: bool = True
+    auth_rate_limit_requests: int = Field(default=10, ge=1)
+    history_retention_days: int = Field(default=30, ge=1, le=365)
+    history_max_per_user: int = Field(default=200, ge=1, le=1_000)
+    enable_history_saving: bool = True
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:

@@ -2,6 +2,8 @@ import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 
+from app.api.auth_routes import resolve_optional_user
+from app.core.auth import hash_content_digest
 from app.core.config import Settings
 from app.core.rate_limit import (
     RateLimitExceededError,
@@ -91,6 +93,22 @@ def build_api_router(settings: Settings, rate_limiter: SlidingWindowRateLimiter)
                     )
                 }
             )
+        # Optionally record privacy-safe digest metadata for authenticated users only.
+        auth_store = getattr(request.app.state, "auth_store", None)
+        if auth_store is not None and settings.enable_history_saving:
+            user = resolve_optional_user(request)
+            if user is not None:
+                auth_store.record_history(
+                    user_id=user.user_id,
+                    content_type=request_payload.content_type,
+                    content_sha256=hash_content_digest(request_payload.content),
+                    content_length=len(request_payload.content),
+                    risk_level=result.risk_level,
+                    score=result.score,
+                    analysis_mode=result.analysis_mode,
+                    findings_count=len(result.findings),
+                )
+
         # Never log raw submitted URLs or message contents.
         logger.info(
             "Analysis completed",

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.auth_routes import build_auth_router
 from app.api.routes import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
@@ -18,6 +19,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.storage import AuthHistoryStore
 from app.ml.registry import ModelRegistry
 from app.services.threat_intel import ThreatIntelService
 
@@ -56,11 +58,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     registry = ModelRegistry(active_settings)
     threat_intel_service = ThreatIntelService(active_settings)
+    auth_store: AuthHistoryStore | None = (
+        AuthHistoryStore(
+            active_settings.auth_db_path,
+            session_ttl_seconds=active_settings.session_ttl_seconds,
+            history_retention_days=active_settings.history_retention_days,
+            history_max_per_user=active_settings.history_max_per_user,
+        )
+        if active_settings.enable_auth
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.model_registry.load()
-        yield
+        try:
+            yield
+        finally:
+            if application.state.auth_store is not None:
+                application.state.auth_store.close()
 
     application = FastAPI(
         title=active_settings.app_name,
@@ -73,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.model_registry = registry
     application.state.threat_intel_service = threat_intel_service
+    application.state.auth_store = auth_store
 
     register_exception_handlers(application)
 
@@ -98,6 +115,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_clients=active_settings.rate_limit_max_clients,
     )
     application.include_router(build_api_router(active_settings, rate_limiter))
+    if auth_store is not None:
+        auth_limiter = SlidingWindowRateLimiter(
+            max_requests=active_settings.auth_rate_limit_requests,
+            window_seconds=active_settings.rate_limit_window_seconds,
+            max_clients=active_settings.rate_limit_max_clients,
+        )
+        application.include_router(build_auth_router(active_settings, auth_store, auth_limiter))
 
     frontend_dir = resolve_frontend_dir(configured_dir=active_settings.frontend_dir)
     application.mount("/static", StaticFiles(directory=frontend_dir), name="static")
