@@ -162,7 +162,12 @@ APPROVED_MODEL_TYPES: dict[str, frozenset[str]] = {
     "url-classification": frozenset(
         {"sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"}
     ),
-    "scam-detection": frozenset(),
+    "scam-detection": frozenset(
+        {
+            "sklearn.calibration._CalibratedClassifier",
+            "sklearn.calibration._SigmoidCalibration",
+        }
+    ),
 }
 
 
