@@ -1,0 +1,19 @@
+{
+  "version": "realistic-eval-v1.0.0",
+  "source": "In-repository curated benchmark (backend/app/ml/eval_datasets.py)",
+  "license": "MIT (project-authored structural evaluation benchmark; no live malicious feeds)",
+  "created_at_utc": "2026-12-26T00:00:00+00:00",
+  "dataset_sha256": "dd71d16a1d68e4ec8ea98147e14fe23453e53e98028632499eb8f1d783639964",
+  "url_count": 64,
+  "message_count": 42,
+  "url_class_distribution": {
+    "legitimate_0": 38,
+    "malicious_1": 26
+  },
+  "message_class_distribution": {
+    "legitimate_0": 16,
+    "malicious_1": 26
+  },
+  "safety_note": "Static text strings only. Never visit or fetch potentially malicious URLs.",
+  "limitations": "Curated synthetic/structural benchmark for regression and shortcut diagnostics; not a substitute for large licensed live phishing corpora."
+}

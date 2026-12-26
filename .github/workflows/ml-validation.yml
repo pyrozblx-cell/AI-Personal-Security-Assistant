@@ -70,6 +70,10 @@ jobs:
         working-directory: backend
         run: python -m app.ml.verify_artifacts --check-models
 
+      - name: Run Module 6 reliability investigation and realistic evaluation
+        working-directory: backend
+        run: python -m app.ml.evaluate_reliability --output-dir ../ml-models/reliability-report
+
       - name: Verify ModelRegistry loads real artifacts in clean inference-only venv
         working-directory: backend
         run: |
@@ -197,6 +201,14 @@ jobs:
         with:
           name: dataset-provenance
           path: datasets/provenance/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Module 6 reliability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliability-report
+          path: ml-models/reliability-report/**
           if-no-files-found: error
           retention-days: 30
 

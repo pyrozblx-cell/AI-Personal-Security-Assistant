@@ -380,6 +380,8 @@ def _check_brand_impersonation(
     confusable_dom = _confusable_skeleton(unicode_domain)
     confusable_sub = _confusable_skeleton(unicode_subdomain)
     leet_dom = _ascii_leet_skeleton(lower_domain)
+    leet_dom_tokens = {_ascii_leet_skeleton(tok) for tok in domain_tokens if tok}
+    leet_sub_tokens = {_ascii_leet_skeleton(tok) for tok in sub_tokens if tok}
 
     # First check whether the registered domain itself is an official brand domain
     # (prevents cross-brand false positives like paypal.microsoft.com).
@@ -399,14 +401,28 @@ def _check_brand_impersonation(
                 ),
             )
 
-        # ASCII leet-speak spoof on the domain label (e.g. paypa1.com, g00gle.com, rnicrosoft.com).
-        if leet_dom == brand and lower_domain != brand:
+        # ASCII leet-speak spoof on the domain label or hyphenated token
+        # (e.g. paypa1.com, g00gle.com, g00gle-verify.example, rnicrosoft-support.example).
+        if (leet_dom == brand and lower_domain != brand) or (
+            brand in leet_dom_tokens and brand not in domain_tokens
+        ):
             return Finding(
                 code="brand_impersonation",
                 weight=55,
                 message=(
                     f"The domain '{domain}.{suffix}' closely mimics '{brand}' using character "
                     "substitutions (lookalike domain)."
+                ),
+            )
+
+        # Leet-speak spoof placed in a subdomain token (e.g. paypa1.login.example).
+        if brand in leet_sub_tokens and brand not in sub_tokens:
+            return Finding(
+                code="brand_impersonation",
+                weight=55,
+                message=(
+                    f"The URL places a lookalike of '{brand}' in a subdomain of an unrelated domain "
+                    f"('{domain}.{suffix}')."
                 ),
             )
 
