@@ -4,6 +4,7 @@ Note: Milestone 2 implements this module standalone. Wiring into ``analyzer.py``
 ``schemas.py``, API routes, and frontend belongs to Milestone 3.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -185,6 +186,28 @@ def _score_to_risk_level(score: int) -> RiskLevel:
     return "low"
 
 
+def _normalize_outcome(outcome: ModelOutcome) -> ModelOutcome:
+    """Downgrade inconsistent 'evaluated' outcomes missing a valid finite [0, 1] score."""
+    if outcome.status != "evaluated":
+        return outcome
+    score = outcome.raw_score
+    if (
+        score is None
+        or isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not math.isfinite(score)
+        or not (0.0 <= float(score) <= 1.0)
+    ):
+        return ModelOutcome(
+            status="inference_error",
+            model_version=None,
+            raw_score=None,
+            evaluated_url_count=outcome.evaluated_url_count,
+            skipped_url_count=outcome.skipped_url_count,
+        )
+    return outcome
+
+
 def _band_for_score(raw_score: float) -> SignalBand:
     if raw_score < ML_DEAD_ZONE:
         return "low"
@@ -353,16 +376,17 @@ def fuse_url_analysis(
         version = None
         indiv_status = "skipped_invalid_input" if url_model_available else "unavailable"
     else:
-        indiv_status = url_outcome.status
+        normalized_url = _normalize_outcome(url_outcome)
+        indiv_status = normalized_url.status
         top_status = (
-            url_outcome.status
-            if url_outcome.status in {"evaluated", "inference_error", "unavailable"}
+            normalized_url.status
+            if normalized_url.status in {"evaluated", "inference_error", "unavailable"}
             else "unavailable"
         )
-        if indiv_status == "evaluated" and url_outcome.raw_score is not None:
+        if indiv_status == "evaluated" and normalized_url.raw_score is not None:
             analysis_mode = "hybrid_heuristic_ml"
-            eval_score = url_outcome.raw_score
-            version = url_outcome.model_version
+            eval_score = float(normalized_url.raw_score)
+            version = normalized_url.model_version
         else:
             analysis_mode = "heuristic_only"
             eval_score = None
@@ -487,10 +511,12 @@ def fuse_message_analysis(
         emb_skip_count = 0
         combined_version: str | None = None
     else:
-        msg_status = message_outcome.status
-        emb_status = embedded_url_outcome.status
-        emb_eval_count = embedded_url_outcome.evaluated_url_count
-        emb_skip_count = embedded_url_outcome.skipped_url_count
+        normalized_msg = _normalize_outcome(message_outcome)
+        normalized_emb = _normalize_outcome(embedded_url_outcome)
+        msg_status = normalized_msg.status
+        emb_status = normalized_emb.status
+        emb_eval_count = normalized_emb.evaluated_url_count
+        emb_skip_count = normalized_emb.skipped_url_count
 
         # Build applicable model status set (skipped URLs are non-applicable).
         applicable: list[SubModelStatus] = [msg_status]
@@ -512,16 +538,16 @@ def fuse_message_analysis(
             top_status = "unavailable"
             analysis_mode = "heuristic_only"
 
-        if msg_status == "evaluated" and message_outcome.raw_score is not None:
-            eval_msg_score = message_outcome.raw_score
-            msg_version = message_outcome.model_version
+        if msg_status == "evaluated" and normalized_msg.raw_score is not None:
+            eval_msg_score = float(normalized_msg.raw_score)
+            msg_version = normalized_msg.model_version
         else:
             eval_msg_score = None
             msg_version = None
 
-        if emb_status == "evaluated" and embedded_url_outcome.raw_score is not None:
-            eval_emb_score = embedded_url_outcome.raw_score
-            emb_version = embedded_url_outcome.model_version
+        if emb_status == "evaluated" and normalized_emb.raw_score is not None:
+            eval_emb_score = float(normalized_emb.raw_score)
+            emb_version = normalized_emb.model_version
         else:
             eval_emb_score = None
             emb_version = None

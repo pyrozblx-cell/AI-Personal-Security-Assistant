@@ -416,3 +416,93 @@ def test_hybrid_scorer_module_imports_zero_heavy_ml_libraries():
         check=False,
     )
     assert proc.returncode == 0, f"{proc.stderr}\n{proc.stdout}"
+
+
+# --- 6. Regression tests: evaluated outcome with missing or invalid raw_score ---
+
+
+@pytest.mark.parametrize("bad_score", [None, float("nan"), float("inf"), -0.1, 1.1])
+def test_url_evaluated_with_missing_or_invalid_score_falls_back(bad_score):
+    res = fuse_url_analysis(
+        [Finding("url_shortener", 28, "Shortener")],
+        enable_ml=True,
+        url_outcome=ModelOutcome(status="evaluated", model_version="url-v1.0.0", raw_score=bad_score),
+        url_model_available=True,
+    )
+    _assert_invariants(res)
+    assert res.ml_signal.url_model.status == "inference_error"
+    assert res.ml_signal.url_model.raw_score is None
+    assert res.ml_signal.url_model.band is None
+    assert res.ml_signal.status == "inference_error"
+    assert res.analysis_mode == "heuristic_only"
+    assert res.model_version is None
+    assert res.heuristic_score == 28
+    assert res.ml_signal.ml_applied_delta == 0
+    assert res.score == 28
+
+
+def test_message_evaluated_with_none_score_falls_back_to_heuristic():
+    res = fuse_message_analysis(
+        [Finding("urgency_pressure", 25, "Urgency")],
+        enable_ml=True,
+        message_outcome=ModelOutcome(status="evaluated", model_version="msg-v1.0.0", raw_score=None),
+        embedded_url_outcome=ModelOutcome(status="skipped_no_urls"),
+    )
+    _assert_invariants(res)
+    assert res.ml_signal.message_model.status == "inference_error"
+    assert res.ml_signal.message_model.raw_score is None
+    assert res.ml_signal.message_model.band is None
+    assert res.ml_signal.status == "inference_error"
+    assert res.analysis_mode == "heuristic_only"
+    assert res.model_version is None
+    assert res.score == 25
+    assert res.ml_signal.ml_applied_delta == 0
+
+
+def test_embedded_url_evaluated_with_none_score_reports_partial():
+    res = fuse_message_analysis(
+        [Finding("embedded_url_present", 10, "Link present")],
+        enable_ml=True,
+        message_outcome=ModelOutcome(status="evaluated", model_version="msg-v1.0.0", raw_score=0.10),
+        embedded_url_outcome=ModelOutcome(
+            status="evaluated",
+            model_version="url-v1.0.0",
+            raw_score=None,
+            evaluated_url_count=1,
+            skipped_url_count=0,
+        ),
+    )
+    _assert_invariants(res)
+    assert res.ml_signal.message_model.status == "evaluated"
+    assert res.ml_signal.embedded_url_model.status == "inference_error"
+    assert res.ml_signal.embedded_url_model.max_raw_score is None
+    assert res.ml_signal.embedded_url_model.band is None
+    assert res.ml_signal.embedded_url_warning is None
+    assert res.ml_signal.status == "partial"
+    assert res.analysis_mode == "hybrid_partial_ml"
+    assert res.model_version == "msg-v1.0.0"
+    assert res.score == 10
+    assert res.ml_signal.ml_applied_delta == 0
+
+
+def test_both_message_and_embedded_url_evaluated_with_none_score_fall_back():
+    res = fuse_message_analysis(
+        [Finding("otp_mention", 30, "OTP mention")],
+        enable_ml=True,
+        message_outcome=ModelOutcome(status="evaluated", model_version="msg-v1.0.0", raw_score=None),
+        embedded_url_outcome=ModelOutcome(
+            status="evaluated",
+            model_version="url-v1.0.0",
+            raw_score=None,
+            evaluated_url_count=1,
+            skipped_url_count=0,
+        ),
+    )
+    _assert_invariants(res)
+    assert res.ml_signal.message_model.status == "inference_error"
+    assert res.ml_signal.embedded_url_model.status == "inference_error"
+    assert res.ml_signal.status == "inference_error"
+    assert res.analysis_mode == "heuristic_only"
+    assert res.model_version is None
+    assert res.score == 30
+    assert res.ml_signal.ml_applied_delta == 0
