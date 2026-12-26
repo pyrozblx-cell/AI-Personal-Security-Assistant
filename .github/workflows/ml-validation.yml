@@ -82,6 +82,14 @@ jobs:
         working-directory: backend
         run: python -m app.ml.module11_experiments --output-dir ../ml-models/module11-report
 
+      - name: Download Module 12 modern SMS datasets (IMC25 smishing, HF sample-10k benign)
+        working-directory: backend
+        run: python -m app.ml.download_m12_datasets
+
+      - name: Run Module 12 modern SMS reliability experiments
+        working-directory: backend
+        run: python -m app.ml.module12_sms_experiments --output-dir ../ml-models/module12-report
+
       - name: Verify ModelRegistry loads real artifacts in clean inference-only venv
         working-directory: backend
         run: |
@@ -276,6 +284,14 @@ jobs:
         with:
           name: module11-report
           path: ml-models/module11-report/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Module 12 modern SMS reliability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: module12-report
+          path: ml-models/module12-report/**
           if-no-files-found: error
           retention-days: 30
 
