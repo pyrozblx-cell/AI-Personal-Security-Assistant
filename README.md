@@ -195,7 +195,7 @@ Binary `.skops` artifacts are gitignored and produced/uploaded via GitHub Action
 7. Runs `ruff check app tests` and `node --check frontend/app.js`.
 8. Uploads `url-classification-artifacts`, `scam-detection-artifacts`, `dataset-provenance`, and `pytest-report` as workflow artifacts.
 
-Latest verified run: [`51958517814`](https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant/actions/runs/51958517814) — **all 16/16 steps passed**.
+Latest verified run: [`51958517814`](https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant/actions/runs/51958517814) — **all 17/17 steps passed**.
 
 ---
 
