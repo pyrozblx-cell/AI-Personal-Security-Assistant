@@ -156,6 +156,16 @@ def verify_datasets_and_isolation() -> None:
     _append_summary(summary)
 
 
+# Explicit caller-side allowlist of reviewed skops-reported types per model artifact.
+# Never auto-trust arbitrary types solely because metadata.json lists them.
+APPROVED_MODEL_TYPES: dict[str, frozenset[str]] = {
+    "url-classification": frozenset(
+        {"sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"}
+    ),
+    "scam-detection": frozenset(),
+}
+
+
 def verify_model_artifacts() -> None:
     from app.ml.artifacts import load_model_artifact, predict_binary
 
@@ -169,7 +179,10 @@ def verify_model_artifacts() -> None:
             if not path.is_file() or path.stat().st_size == 0:
                 raise FileNotFoundError(f"Missing or empty artifact file: {path}")
 
-        model, metadata = load_model_artifact(artifact_dir)
+        model, metadata = load_model_artifact(
+            artifact_dir,
+            approved_types=APPROVED_MODEL_TYPES[subdir],
+        )
         report = json.loads((artifact_dir / "evaluation_report.json").read_text(encoding="utf-8"))
 
         if task_type == "url":
