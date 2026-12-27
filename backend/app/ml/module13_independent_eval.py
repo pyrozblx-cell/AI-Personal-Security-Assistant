@@ -88,6 +88,125 @@ def wilson_ci_pure(successes: int, total: int, z: float = 1.959963984540054) -> 
     return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
 
 
+def reconcile_row_counts(
+    *,
+    original_rows: int,
+    excluded_by_reason: dict[str, int],
+    retained_rows: int,
+) -> dict[str, object]:
+    """Reconcile pre-filter dataset rows against explicit exclusion reasons."""
+    excluded_total = sum(int(v) for v in excluded_by_reason.values())
+    expected_retained = int(original_rows) - excluded_total
+    reconciled = expected_retained == int(retained_rows)
+    return {
+        "original_rows": int(original_rows),
+        "excluded_by_reason": {k: int(v) for k, v in excluded_by_reason.items()},
+        "excluded_total": excluded_total,
+        "retained_rows": int(retained_rows),
+        "reconciled": reconciled,
+    }
+
+
+def compute_leakage_counts(
+    *,
+    train_norms: set[str],
+    train_groups: set[str],
+    eval_norms: set[str],
+    eval_groups: set[str],
+) -> dict[str, object]:
+    """Compute exact normalized-text and template-group overlap counts across splits."""
+    norm_overlap = len(train_norms & eval_norms)
+    group_overlap = len(train_groups & eval_groups)
+    return {
+        "norm_overlap_count": norm_overlap,
+        "group_overlap_count": group_overlap,
+        "zero_leakage": norm_overlap == 0 and group_overlap == 0,
+    }
+
+
+def compute_threshold_matched_metrics(
+    y_true: list[int],
+    y_score: list[float],
+    *,
+    target_fpr: float = 0.05,
+    target_tpr: float = 0.95,
+) -> dict[str, object]:
+    """Compute empirical ``TPR @ target_fpr`` and ``FPR @ target_tpr`` operating points.
+
+    Uses sorted unique decision thresholds so candidates can be compared at matched
+    operating points without peeking at the evaluation set during training/tuning.
+    """
+    if len(y_true) != len(y_score) or not y_true:
+        return {
+            "target_fpr": target_fpr,
+            "tpr_at_target_fpr": None,
+            "actual_fpr_at_target_fpr": None,
+            "threshold_at_target_fpr": None,
+            "target_tpr": target_tpr,
+            "fpr_at_target_tpr": None,
+            "actual_tpr_at_target_tpr": None,
+            "threshold_at_target_tpr": None,
+        }
+
+    total_pos = sum(1 for y in y_true if int(y) == 1)
+    total_neg = len(y_true) - total_pos
+    if total_pos == 0 or total_neg == 0:
+        return {
+            "target_fpr": target_fpr,
+            "tpr_at_target_fpr": None,
+            "actual_fpr_at_target_fpr": None,
+            "threshold_at_target_fpr": None,
+            "target_tpr": target_tpr,
+            "fpr_at_target_tpr": None,
+            "actual_tpr_at_target_tpr": None,
+            "threshold_at_target_tpr": None,
+        }
+
+    pairs = sorted(zip(y_score, y_true, strict=True), key=lambda item: float(item[0]), reverse=True)
+    # Candidate thresholds: above max (0 positives), each distinct score value.
+    best_tpr = 0.0
+    best_tpr_fpr = 0.0
+    best_tpr_thr = float(pairs[0][0]) + 1e-9
+
+    best_fpr = 1.0
+    best_fpr_tpr = 1.0
+    best_fpr_thr = float(pairs[-1][0])
+
+    tp = 0
+    fp = 0
+    idx = 0
+    n = len(pairs)
+    while idx < n:
+        thr = float(pairs[idx][0])
+        while idx < n and float(pairs[idx][0]) == thr:
+            if int(pairs[idx][1]) == 1:
+                tp += 1
+            else:
+                fp += 1
+            idx += 1
+        tpr = tp / total_pos
+        fpr = fp / total_neg
+        if fpr <= target_fpr and (tpr > best_tpr or (tpr == best_tpr and fpr < best_tpr_fpr)):
+            best_tpr = tpr
+            best_tpr_fpr = fpr
+            best_tpr_thr = thr
+        if tpr >= target_tpr and (fpr < best_fpr or (fpr == best_fpr and tpr > best_fpr_tpr)):
+            best_fpr = fpr
+            best_fpr_tpr = tpr
+            best_fpr_thr = thr
+
+    return {
+        "target_fpr": target_fpr,
+        "tpr_at_target_fpr": round(best_tpr, 4),
+        "actual_fpr_at_target_fpr": round(best_tpr_fpr, 4),
+        "threshold_at_target_fpr": round(best_tpr_thr, 6),
+        "target_tpr": target_tpr,
+        "fpr_at_target_tpr": round(best_fpr, 4),
+        "actual_tpr_at_target_tpr": round(best_fpr_tpr, 4),
+        "threshold_at_target_tpr": round(best_fpr_thr, 6),
+    }
+
+
 def classify_zenodo_source(object_id: str) -> str:
     """Map Zenodo 25485809 ``objectID`` values to canonical dataset provenance groups."""
     cleaned = str(object_id or "").strip()
@@ -419,26 +538,62 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
     imc_clean["group"] = imc_clean["message"].map(extract_message_group_key)
     imc_clean["source"] = "imc25_english"
 
-    # Build M12 combined pool (mirrors Module 12 strictly, excluding realistic eval exact overlaps).
+    # Build training pools excluding BOTH exact normalized matches and template-group matches
+    # against realistic-eval-v1.0.0.
     eval_norms = {normalize_message_for_dedup(s.text) for s in REALISTIC_MESSAGE_EVAL}
+    eval_groups = {extract_message_group_key(s.text) for s in REALISTIC_MESSAGE_EVAL}
+    realistic_pool_exclusions: dict[str, dict[str, int]] = {}
 
-    def _finalize_pool(parts: list[pd.DataFrame]) -> pd.DataFrame:
+    def _finalize_pool(parts: list[pd.DataFrame], pool_name: str) -> pd.DataFrame:
         df = pd.concat(parts, ignore_index=True)
         df["norm"] = df["message"].map(normalize_message_for_dedup)
         df = df.drop_duplicates(subset=["norm"]).reset_index(drop=True)
-        df = df[~df["norm"].isin(eval_norms)].reset_index(drop=True)
+        norm_match = df["norm"].isin(eval_norms)
+        group_match = (~norm_match) & df["group"].isin(eval_groups)
+        realistic_pool_exclusions[pool_name] = {
+            "exact_norm_removed": int(norm_match.sum()),
+            "template_group_removed": int(group_match.sum()),
+        }
+        df = df[~(norm_match | group_match)].reset_index(drop=True)
+        leak = compute_leakage_counts(
+            train_norms=set(df["norm"]),
+            train_groups=set(df["group"]),
+            eval_norms=eval_norms,
+            eval_groups=eval_groups,
+        )
+        if not leak["zero_leakage"]:
+            raise AssertionError(f"realistic-eval-v1.0.0 leakage detected in {pool_name}: {leak}")
         return df
 
-    pool_m12 = _finalize_pool([uci_clean, m_new, s10_m12_clean, imc_clean])
-    pool_clean_hf = _finalize_pool([uci_clean, m_new, s10_success, imc_clean])
-    pool_no_hf = _finalize_pool([uci_clean, m_new, imc_clean])
+    pool_m12 = _finalize_pool([uci_clean, m_new, s10_m12_clean, imc_clean], "pool_m12")
+    pool_clean_hf = _finalize_pool([uci_clean, m_new, s10_success, imc_clean], "pool_clean_hf")
+    pool_no_hf = _finalize_pool([uci_clean, m_new, imc_clean], "pool_no_hf")
 
-    # 4. Load & audit Zenodo 25485809 — construct strictly UNTOUCHED independent evaluation set.
-    z_df = pd.read_csv(z_path, encoding="utf-8", encoding_errors="replace")
-    z_df["src_group"] = z_df["objectID"].map(classify_zenodo_source)
-    z_df["raw_label"] = z_df["label"].astype(str).str.strip().str.lower()
-    z_df["message"] = z_df["message"].astype(str).str.strip()
-    z_df = z_df[z_df["raw_label"].isin({"ham", "scam"}) & (z_df["message"].str.len() >= 4)].copy()
+    # 4. Load & audit Zenodo 25485809 with explicit pre-filter row-count reconciliation.
+    z_raw_df = pd.read_csv(z_path, encoding="utf-8", encoding_errors="replace")
+    z_original_rows = len(z_raw_df)
+    z_raw_df["src_group"] = z_raw_df["objectID"].map(classify_zenodo_source)
+    z_raw_df["raw_label"] = z_raw_df["label"].astype(str).str.strip().str.lower()
+    z_raw_df["msg_is_null"] = z_raw_df["message"].isna()
+    z_raw_df["message"] = z_raw_df["message"].fillna("").astype(str).str.strip()
+
+    invalid_label_mask = ~z_raw_df["raw_label"].isin({"ham", "scam"})
+    missing_msg_mask = (~invalid_label_mask) & z_raw_df["msg_is_null"]
+    short_msg_mask = (~invalid_label_mask) & (~z_raw_df["msg_is_null"]) & (z_raw_df["message"].str.len() < 4)
+    z_df = z_raw_df[~(invalid_label_mask | missing_msg_mask | short_msg_mask)].copy()
+
+    zenodo_reconciliation = reconcile_row_counts(
+        original_rows=z_original_rows,
+        excluded_by_reason={
+            "invalid_label": int(invalid_label_mask.sum()),
+            "missing_message": int(missing_msg_mask.sum()),
+            "short_message_lt4": int(short_msg_mask.sum()),
+        },
+        retained_rows=len(z_df),
+    )
+    if not zenodo_reconciliation["reconciled"]:
+        raise AssertionError(f"Zenodo row reconciliation failed: {zenodo_reconciliation}")
+
     z_df["label"] = z_df["raw_label"].map({"ham": 0, "scam": 1}).astype(int)
     z_df["norm"] = z_df["message"].map(normalize_message_for_dedup)
     z_df["group"] = z_df["message"].map(extract_message_group_key)
@@ -472,9 +627,15 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
     ].reset_index(drop=True)
     ind_removed_leak = ind_pre_leak - len(ind_df)
 
-    # Hard zero-leakage assertions.
-    assert not (set(ind_df["norm"]) & all_train_norms), "Independent eval normalized overlap leaked!"
-    assert not (set(ind_df["group"]) & all_train_groups), "Independent eval template-group overlap leaked!"
+    # Computed zero-leakage verification (replaces hardcoded True).
+    ind_leakage = compute_leakage_counts(
+        train_norms=all_train_norms,
+        train_groups=all_train_groups,
+        eval_norms=set(ind_df["norm"]),
+        eval_groups=set(ind_df["group"]),
+    )
+    if not ind_leakage["zero_leakage"]:
+        raise AssertionError(f"Independent eval leakage detected: {ind_leakage}")
 
     ind_ham_total = int((ind_df["label"] == 0).sum())
     ind_scam_df = ind_df[ind_df["label"] == 1]
@@ -518,18 +679,66 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
     X_bal_nomask = [preprocess_message_no_mask_tokens(t) for t in bal_raw]
     X_ev_nomask = [preprocess_message_no_mask_tokens(t) for t in eval_raw]
 
-    # Build Mendeley smishing held-out slice from the M12 grouped split for continuity.
+    # Build canonical shared Mendeley smishing holdout from pool_m12 so EVERY candidate
+    # is evaluated on the exact same Mendeley smishing rows with zero train/val leakage.
     tr_m12, va_m12, te_m12 = grouped_train_val_test_split(pool_m12, seed=RANDOM_SEED)
-    tr_clean, va_clean, te_clean = grouped_train_val_test_split(pool_clean_hf, seed=RANDOM_SEED)
-    tr_nohf, va_nohf, te_nohf = grouped_train_val_test_split(pool_no_hf, seed=RANDOM_SEED)
+    canonical_mendeley_smish_df = te_m12[te_m12["raw_label"] == "smishing"].reset_index(drop=True)
+    smish_holdout_norms = set(canonical_mendeley_smish_df["norm"])
+    smish_holdout_groups = set(canonical_mendeley_smish_df["group"])
 
+    pool_clean_hf_aligned = pool_clean_hf[
+        (~pool_clean_hf["norm"].isin(smish_holdout_norms))
+        & (~pool_clean_hf["group"].isin(smish_holdout_groups))
+    ].reset_index(drop=True)
+    pool_no_hf_aligned = pool_no_hf[
+        (~pool_no_hf["norm"].isin(smish_holdout_norms))
+        & (~pool_no_hf["group"].isin(smish_holdout_groups))
+    ].reset_index(drop=True)
+
+    tr_clean, va_clean, te_clean = grouped_train_val_test_split(pool_clean_hf_aligned, seed=RANDOM_SEED)
+    tr_nohf, va_nohf, te_nohf = grouped_train_val_test_split(pool_no_hf_aligned, seed=RANDOM_SEED)
+
+    split_leakage_report: dict[str, dict[str, object]] = {}
     for label_name, a, b, c in (
         ("pool_m12", tr_m12, va_m12, te_m12),
         ("pool_clean_hf", tr_clean, va_clean, te_clean),
         ("pool_no_hf", tr_nohf, va_nohf, te_nohf),
     ):
-        ga, gb, gc = set(a["group"]), set(b["group"]), set(c["group"])
-        assert not ((ga & gb) or (ga & gc) or (gb & gc)), f"Internal template leak in {label_name}!"
+        l_ab = compute_leakage_counts(
+            train_norms=set(a["norm"]), train_groups=set(a["group"]),
+            eval_norms=set(b["norm"]), eval_groups=set(b["group"]),
+        )
+        l_ac = compute_leakage_counts(
+            train_norms=set(a["norm"]), train_groups=set(a["group"]),
+            eval_norms=set(c["norm"]), eval_groups=set(c["group"]),
+        )
+        l_bc = compute_leakage_counts(
+            train_norms=set(b["norm"]), train_groups=set(b["group"]),
+            eval_norms=set(c["norm"]), eval_groups=set(c["group"]),
+        )
+        l_mish = compute_leakage_counts(
+            train_norms=set(a["norm"]) | set(b["norm"]),
+            train_groups=set(a["group"]) | set(b["group"]),
+            eval_norms=smish_holdout_norms,
+            eval_groups=smish_holdout_groups,
+        )
+        ok = bool(
+            l_ab["zero_leakage"] and l_ac["zero_leakage"] and l_bc["zero_leakage"] and l_mish["zero_leakage"]
+        )
+        split_leakage_report[label_name] = {
+            "train_val": l_ab,
+            "train_test": l_ac,
+            "val_test": l_bc,
+            "train_val_vs_canonical_mendeley": l_mish,
+            "zero_leakage": ok,
+        }
+        if not ok:
+            raise AssertionError(f"Split/holdout leakage detected in {label_name}: {split_leakage_report[label_name]}")
+
+    canonical_smish_std = [preprocess_message(t) for t in canonical_mendeley_smish_df["message"].tolist()]
+    canonical_smish_nomask = [
+        preprocess_message_no_mask_tokens(t) for t in canonical_mendeley_smish_df["message"].tolist()
+    ]
 
     def _score_candidate(
         model,
@@ -538,8 +747,7 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
         X_ind: list[str],
         X_bal: list[str],
         X_ev: list[str],
-        te_df: pd.DataFrame,
-        nomask: bool,
+        X_smish: list[str],
     ) -> dict[str, object]:
         ind_sc = model.predict_proba(X_ind)[:, 1]
         bal_sc = model.predict_proba(X_bal)[:, 1]
@@ -548,12 +756,10 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
         bal_pred = (bal_sc >= thr).astype(int)
         ev_pred = (ev_sc >= thr).astype(int)
 
-        smish_df = te_df[te_df["raw_label"] == "smishing"]
-        if len(smish_df):
-            fn = preprocess_message_no_mask_tokens if nomask else preprocess_message
-            sm_sc = model.predict_proba([fn(t) for t in smish_df["message"].tolist()])[:, 1]
+        if X_smish:
+            sm_sc = model.predict_proba(X_smish)[:, 1]
             sm_hits = int(np.sum(sm_sc >= thr))
-            sm_total = len(smish_df)
+            sm_total = len(X_smish)
             sm_rec = round(sm_hits / sm_total, 4)
             sm_ci = wilson_ci(sm_hits, sm_total)
         else:
@@ -571,6 +777,12 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             "threshold": thr,
             "independent_full": metrics_with_ci(y_ind, ind_pred, ind_sc),
             "independent_balanced": metrics_with_ci(y_bal, bal_pred, bal_sc),
+            "threshold_matched_independent_balanced": compute_threshold_matched_metrics(
+                y_bal.tolist(), bal_sc.tolist(), target_fpr=0.05, target_tpr=0.95
+            ),
+            "threshold_matched_realistic_eval": compute_threshold_matched_metrics(
+                eval_y.tolist(), ev_sc.tolist(), target_fpr=0.05, target_tpr=0.95
+            ),
             "by_source_and_language": {
                 "exais_all_ham": _fpr_block(ind_exais_all),
                 "exais_txn_ham": _fpr_block(ind_exais_txn),
@@ -600,8 +812,7 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             X_ind=X_ind_std,
             X_bal=X_bal_std,
             X_ev=X_ev_std,
-            te_df=te_m12,
-            nomask=False,
+            X_smish=canonical_smish_std,
         ),
     }
 
@@ -644,7 +855,8 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             Pipeline(
                 [
                     ("tfidf", TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=25_000, sublinear_tf=True)),
-                    ("clf", LogisticRegression(C=2.0, max_iter=1000, class_weight="balanced", random_state=RANDOM_SEED)),
+                    # alpha = 1 / C = 1 / 2.0 = 0.5 (replaces deprecated C parameter in sklearn 1.10+).
+                    ("clf", LogisticRegression(alpha=0.5, max_iter=1000, class_weight="balanced", random_state=RANDOM_SEED)),
                 ]
             ),
             (tr_nohf, va_nohf, te_nohf),
@@ -680,8 +892,7 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             X_ind=X_ind_nomask if nomask else X_ind_std,
             X_bal=X_bal_nomask if nomask else X_bal_std,
             X_ev=X_ev_nomask if nomask else X_ev_std,
-            te_df=te_df,
-            nomask=nomask,
+            X_smish=canonical_smish_nomask if nomask else canonical_smish_std,
         )
         entry["threshold_tuned_on_val"] = tuned
         entry["train_rows"] = len(tr_df)
@@ -692,6 +903,12 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             "malicious_1": int((ytr == 1).sum()),
         }
         candidates_out[name] = entry
+
+    # Compute zero_leakage dynamically from all verified overlap checks.
+    computed_zero_leakage = bool(
+        ind_leakage["zero_leakage"]
+        and all(entry["zero_leakage"] for entry in split_leakage_report.values())
+    )
 
     baseline_ind_txn_fpr = float(
         candidates_out["existing_msg_v1_uci_only"]["by_source_and_language"]["independent_all_txn_ham"]["fpr"]
@@ -715,7 +932,7 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             realistic_modern_phishing_fnr=real_mod_fnr,
             independent_balanced_brier=ind_brier,
             realistic_brier=real_brier,
-            zero_leakage=True,
+            zero_leakage=computed_zero_leakage,
         )
         passed_all = all(checks.values())
         if passed_all:
@@ -731,15 +948,22 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
             "artifact_sha256": v1_meta.get("artifact_sha256"),
         },
         "hf_sample_10k_forensic_audit": hf_audit,
+        "zenodo_row_reconciliation": zenodo_reconciliation,
         "zenodo_25485809_audit": zenodo_audit,
+        "realistic_eval_pool_exclusions": realistic_pool_exclusions,
+        "split_and_holdout_leakage": split_leakage_report,
+        "canonical_mendeley_holdout_count": len(canonical_mendeley_smish_df),
         "independent_eval_summary": {
             "total_rows": len(ind_df),
             "ham_rows": ind_ham_total,
             "scam_rows": len(ind_scam_df),
             "balanced_eval_rows": len(ind_bal_df),
             "removed_training_overlaps": ind_removed_leak,
-            "zero_norm_overlap": True,
-            "zero_group_overlap": True,
+            "norm_overlap_count": ind_leakage["norm_overlap_count"],
+            "group_overlap_count": ind_leakage["group_overlap_count"],
+            "zero_norm_overlap": ind_leakage["norm_overlap_count"] == 0,
+            "zero_group_overlap": ind_leakage["group_overlap_count"] == 0,
+            "zero_leakage_computed": computed_zero_leakage,
             "exais_txn_ham_count": int(np.sum(ind_exais_txn)),
             "audr_txn_ham_count": int(np.sum(ind_audr_txn)),
             "all_txn_ham_count": int(np.sum(ind_txn_all_ham)),
@@ -764,24 +988,29 @@ def run_independent_evaluation(output_dir: Path) -> dict[str, object]:
         "# Module 13 — Independent Validation & Safe Message Model Promotion Report",
         "",
         f"- Runtime model kept during evaluation: `{v1_meta.get('model_version')}` (`{v1_meta.get('artifact_sha256')}`)",
-        f"- Zenodo `25485809` SHA-256: `{z_sha}` (`CC BY 4.0`, untouched independent set `{len(ind_df)}` rows: `{ind_ham_total}` ham / `{len(ind_scam_df)}` scam; `{ind_removed_leak}` overlapping rows removed; `0` norm/group leaks)",
+        f"- Zenodo `25485809` SHA-256: `{z_sha}` (`CC BY 4.0`, original `{zenodo_reconciliation['original_rows']}` rows, excluded `{zenodo_reconciliation['excluded_total']}` `{zenodo_reconciliation['excluded_by_reason']}`, retained `{zenodo_reconciliation['retained_rows']}`)",
+        f"- Untouched independent set: `{len(ind_df)}` rows (`{ind_ham_total}` ham / `{len(ind_scam_df)}` scam; `{ind_removed_leak}` overlapping rows removed; computed `norm_overlap={ind_leakage['norm_overlap_count']}`, `group_overlap={ind_leakage['group_overlap_count']}`)",
+        f"- Canonical shared Mendeley `smishing` holdout: `n={len(canonical_mendeley_smish_df)}` (identical across all models)",
         f"- HF `sample_10k` forensic audit: benign `{hf_audit['benign_total']}` (`synthetic={hf_audit['classification_status_benign'].get('synthetic', 0)}`, `auto_not_otp={hf_audit['classification_status_benign'].get('auto_not_otp', 0)}`, `success={hf_audit['classification_status_benign'].get('success', 0)}`, India terms `{hf_audit['india_term_benign_share']:.1%}`, non-ASCII `{hf_audit['non_ascii_benign_share']:.1%}`, raw email PII rows `{hf_audit['pii_email_count_in_benign']}`)",
         f"- Decision: **`{report['runtime_action']}`**",
         "",
         "## Independent Evaluation Comparison (Untouched Zenodo ExAIS + audr + IEEE S&P 2024 SMS_Gateway)",
-        "| Model | Thr | Bal F1 | Bal PR-AUC | Bal Brier | Ind Txn FPR | ExAIS Txn FPR | audr Txn FPR | GW Smish Rec | Mendeley Smish Rec | Real F1 | Real Mod FNR | Real Brier | Gates |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |",
+        "| Model | Thr | Bal F1 | Bal PR-AUC | Bal Brier | TPR@5%FPR | FPR@95%TPR | Ind Txn FPR | ExAIS Txn FPR | audr Txn FPR | GW Smish Rec | Mendeley Rec | Real F1 | Real Mod FNR | Real Brier | Gates |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |",
     ]
     for name, r in candidates_out.items():
         ib = r["independent_balanced"]
+        tm = r["threshold_matched_independent_balanced"]
         bs = r["by_source_and_language"]
         ms = r["mendeley_held_out_smishing"]
         rm = r["realistic_eval"]
         rm_fnr = r["realistic_by_category"]["scam_modern_phishing"]["error_rate"]
         gate_str = "BASE" if name == "existing_msg_v1_uci_only" else ("PASS" if gate_results[name]["all_passed"] else "FAIL")
+        tpr5 = f"{tm['tpr_at_target_fpr']:.4f}" if tm["tpr_at_target_fpr"] is not None else "n/a"
+        fpr95 = f"{tm['fpr_at_target_tpr']:.4f}" if tm["fpr_at_target_tpr"] is not None else "n/a"
         lines.append(
             f"| `{name}` | {r['threshold']:.3f} | {ib['f1']:.4f} | {ib['pr_auc']:.4f} | {ib['brier_score']:.4f} | "
-            f"{bs['independent_all_txn_ham']['fpr']:.4f} | {bs['exais_txn_ham']['fpr']:.4f} | {bs['audr_txn_ham']['fpr']:.4f} | "
+            f"{tpr5} | {fpr95} | {bs['independent_all_txn_ham']['fpr']:.4f} | {bs['exais_txn_ham']['fpr']:.4f} | {bs['audr_txn_ham']['fpr']:.4f} | "
             f"{bs['sms_gateway_all_scam']['recall']:.4f} | {ms['recall']:.4f} | {rm['f1']:.4f} | {rm_fnr:.4f} | {rm['brier_score']:.4f} | {gate_str} |"
         )
     (output_dir / "module13_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
