@@ -76,6 +76,7 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
     zero_width_total = 0
     control_total = 0
     combining_total = 0
+    suspicious_comb_total = 0
     leet_tokens_total = 0
 
     for text in texts:
@@ -89,6 +90,7 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
         zero_width_total += res.removed_zero_width_count
         control_total += res.removed_control_count
         combining_total += res.removed_combining_marks_count
+        suspicious_comb_total += res.suspicious_combining_mark_clusters
         leet_tokens_total += res.leetspeak_tokens_folded
         for name in res.applied_transforms:
             transform_counts[name] += 1
@@ -104,6 +106,7 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
         "removed_zero_width_chars": zero_width_total,
         "removed_control_chars": control_total,
         "removed_combining_marks": combining_total,
+        "suspicious_combining_mark_clusters": suspicious_comb_total,
         "leetspeak_tokens_folded": leet_tokens_total,
         "transform_counts": dict(transform_counts.most_common()),
     }
@@ -116,7 +119,7 @@ def extract_obfuscation_feature_row(text: str) -> list[float]:
         float(res.is_mixed_script),
         float(res.has_confusable_substitution),
         float(min(res.removed_zero_width_count, 10)) / 10.0,
-        float(min(res.removed_combining_marks_count, 10)) / 10.0,
+        float(min(res.suspicious_combining_mark_clusters, 10)) / 10.0,
         float(min(res.removed_control_count, 10)) / 10.0,
         float(min(res.leetspeak_tokens_folded, 10)) / 10.0,
     ]

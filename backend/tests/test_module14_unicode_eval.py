@@ -215,32 +215,51 @@ def test_module14_modules_have_no_heavy_imports_at_top_level():
     assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
-def test_combining_marks_collapse_zalgo_without_destroying_legitimate_marks():
-    zalgo = "p\u0301\u0302\u0303a\u0300\u0301ypal"
+def test_combining_marks_preserve_multilingual_text_and_flag_zalgo_telemetry():
+    # Legitimate decomposed Vietnamese (2 combining marks per base vowel), Arabic
+    # (shadda + fatha), Devanagari (nukta + vowel/anusvara), and decomposed Latin.
+    legit_cases = [
+        ("Tie\u0302\u0301ng Vie\u0323\u0302t", "Tiếng Việt"),
+        ("o\u031b\u0300 a\u0306\u0323", "ờ ặ"),
+        ("\u0634\u064e\u062f\u0651\u064e\u0629", "\u0634\u064e\u062f\u064e\u0651\u0629"),  # Arabic shadda + fatha (canonical ccc order)
+        ("\u0915\u093c\u0947\u0902", "\u0915\u093c\u0947\u0902"),  # Devanagari nukta + matra + anusvara
+        ("e\u0301cole", "école"),
+    ]
+    for raw, expected_nfkc in legit_cases:
+        res = normalize_unicode(raw, mode="E_full")
+        assert res.original_text == raw
+        assert res.removed_combining_marks_count == 0
+        assert res.suspicious_combining_mark_clusters == 0
+        assert "flag_suspicious_combining_marks" not in res.applied_transforms
+        assert res.normalized_text == expected_nfkc
+        # Strictly idempotent
+        assert normalize_unicode(res.normalized_text, mode="E_full").normalized_text == res.normalized_text
+
+    # Zalgo-style excessive combining-mark stack (4+ consecutive Mn marks on Latin base)
+    # is flagged in telemetry without blindly deleting characters.
+    zalgo = "p\u0301\u0302\u0303\u0304a\u0300\u0301\u0302\u0303ypal"
     res = normalize_unicode(zalgo, mode="E_full")
-    assert res.removed_combining_marks_count == 3
-    assert "collapse_stacked_combining_marks" in res.applied_transforms
-    # Idempotent after collapsing stacked combining marks.
+    assert res.original_text == zalgo
+    assert res.removed_combining_marks_count == 0
+    assert res.suspicious_combining_mark_clusters == 2
+    assert res.max_combining_mark_run == 4
+    assert "flag_suspicious_combining_marks" in res.applied_transforms
+    # Strictly idempotent
     res2 = normalize_unicode(res.normalized_text, mode="E_full")
     assert res2.normalized_text == res.normalized_text
-
-    # Single combining mark (legitimate Devanagari / decomposed Latin) is preserved.
-    single_mark = "e\u0301cole"
-    single_res = normalize_unicode(single_mark, mode="E_full")
-    assert single_res.removed_combining_marks_count == 0
 
 
 def test_obfuscation_feature_row_bounds_and_signals():
     clean = extract_obfuscation_feature_row("Hey, see you at lunch tomorrow.")
     assert clean == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
-    obf = extract_obfuscation_feature_row("p\u0430y\u200bp\u0301\u0302al \x07 l0cked")
+    obf = extract_obfuscation_feature_row("p\u0430y\u200bp\u0301\u0302\u0303\u0304al \x07 l0cked")
     assert len(obf) == 6
     assert all(0.0 <= val <= 1.0 for val in obf)
     assert obf[0] == 1.0  # is_mixed_script
     assert obf[1] == 1.0  # has_confusable_substitution
     assert obf[2] > 0.0  # zero-width
-    assert obf[3] > 0.0  # stacked combining marks
+    assert obf[3] > 0.0  # suspicious combining-mark cluster telemetry
     assert obf[4] > 0.0  # control chars
     assert obf[5] > 0.0  # leetspeak
 
@@ -283,8 +302,9 @@ def test_api_handles_adversarial_json_nested_encoded_urls_and_repeated_chars():
 
     # Repeated-character normalization completes quickly (no catastrophic backtracking)
     start = time.monotonic()
-    rep_res = normalize_unicode("a\u0301\u0302" * 500 + "\u200b" * 500 + "0" * 500, mode="E_full")
+    rep_res = normalize_unicode("a\u0301\u0302\u0303\u0304" * 500 + "\u200b" * 500 + "0" * 500, mode="E_full")
     elapsed = time.monotonic() - start
     assert elapsed < 2.0
     assert rep_res.removed_zero_width_count == 500
-    assert rep_res.removed_combining_marks_count == 500
+    assert rep_res.removed_combining_marks_count == 0
+    assert rep_res.suspicious_combining_mark_clusters == 500

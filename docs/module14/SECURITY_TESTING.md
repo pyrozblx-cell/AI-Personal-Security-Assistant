@@ -19,6 +19,6 @@ Test suites:
   - `MESSAGE_MODEL_SPEC.supported_versions` remains strictly `frozenset({"msg-v1.0.0"})`.
   - Zero heavy ML imports (`numpy`, `pandas`, `sklearn`, `skops`) when importing `unicode_norm` or `module14_sms_experiments`.
   - Live FastAPI E2E with `ENABLE_ML=true` and independent SHA-256 pins passed (`E2E_LIVE_VALIDATION_OK`, `REAL_FRONTEND_RENDER_OK`).
-  - **Combining marks & ReDoS safety:** stacked combining marks (Zalgo) collapse pre-NFKC while preserving single legitimate combining marks; repeated-character normalization completes well under 2 seconds.
+  - **Combining marks & ReDoS safety:** multi-mark sequences in Vietnamese, Arabic, Devanagari, and decomposed Latin are preserved intact (zero characters deleted); Zalgo-style excessive runs are flagged via telemetry; repeated-character normalization completes well under 2 seconds.
   - **Adversarial API payloads:** missing fields, unexpected types, malformed JSON, and 500-digit JSON integers are safely rejected (`HTTP 422`/`400`); encoded and nested URLs complete safely without crashing (`HTTP 200`).
   - Secrets/hygiene scan passed across `104` tracked files; hardened Docker container (`UID=10001`, read-only rootfs, `cap_drop ALL`) passed `DOCKER_SMOKE_TEST_OK`.

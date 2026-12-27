@@ -152,6 +152,8 @@ class NormalizedTextResult:
     removed_control_count: int
     leetspeak_tokens_folded: int
     removed_combining_marks_count: int = 0
+    suspicious_combining_mark_clusters: int = 0
+    max_combining_mark_run: int = 0
 
 
 def _safe_unicode_text(raw: str) -> tuple[str, bool]:
@@ -179,25 +181,44 @@ def detect_scripts(text: str) -> tuple[str, ...]:
     return tuple(sorted(scripts))
 
 
-def _collapse_stacked_combining_marks(text: str, max_consecutive: int = 1) -> tuple[str, int]:
-    """Collapse excessive stacked combining marks (category ``Mn``, e.g., Zalgo obfuscation).
+# Threshold for flagging suspicious stacked nonspacing marks (category ``Mn``)
+# inside a single grapheme-like base+mark cluster via telemetry without deleting text.
+# Legitimate multi-mark sequences (e.g., Vietnamese 2-mark ``e\u0302\u0301``,
+# Arabic shadda+harakat, Devanagari nukta+matra) stay below this threshold.
+SUSPICIOUS_MARK_RUN_THRESHOLD = 4
 
-    Preserves legitimate single combining marks used in accented Latin and Indic scripts.
+
+def _inspect_combining_mark_clusters(
+    text: str,
+    *,
+    suspicious_threshold: int = SUSPICIOUS_MARK_RUN_THRESHOLD,
+) -> tuple[int, int]:
+    """Inspect base+mark clusters for suspiciously stacked ``Mn`` marks (non-destructive).
+
+    Returns ``(suspicious_cluster_count, max_mark_run)`` without removing any characters
+    so legitimate Vietnamese, Arabic, Devanagari, and decomposed Latin text is preserved.
     """
-    out: list[str] = []
-    run = 0
-    removed = 0
+    max_run = 0
+    suspicious_clusters = 0
+    current_run = 0
+    base_is_latin = False
+
     for ch in text:
-        if unicodedata.category(ch) == "Mn":
-            run += 1
-            if run <= max_consecutive:
-                out.append(ch)
-            else:
-                removed += 1
+        cat = unicodedata.category(ch)
+        if cat == "Mn":
+            current_run += 1
+            max_run = max(max_run, current_run)
         else:
-            run = 0
-            out.append(ch)
-    return "".join(out), removed
+            if current_run >= suspicious_threshold and (base_is_latin or current_run >= suspicious_threshold + 2):
+                suspicious_clusters += 1
+            current_run = 0
+            name = unicodedata.name(ch, "") if ch.isalpha() else ""
+            base_is_latin = name.startswith("LATIN")
+
+    if current_run >= suspicious_threshold and (base_is_latin or current_run >= suspicious_threshold + 2):
+        suspicious_clusters += 1
+
+    return suspicious_clusters, max_run
 
 
 def _fold_token_confusables(token: str) -> tuple[str, bool]:
@@ -253,16 +274,17 @@ def normalize_unicode(text: str, mode: NormalizationMode = "E_full") -> Normaliz
     removed_zw = 0
     removed_ctrl = 0
     removed_comb = 0
+    suspicious_comb_clusters = 0
+    max_comb_run = 0
     confusable_hit = False
     leet_folded = 0
 
-    if mode == "E_full":
-        # Collapse excessive stacked combining marks BEFORE NFKC composes the first mark
-        # onto the base letter (so Zalgo stacks are counted accurately without harming single marks).
-        current, comb_count = _collapse_stacked_combining_marks(current, max_consecutive=1)
-        if comb_count:
-            removed_comb = comb_count
-            transforms.append("collapse_stacked_combining_marks")
+    if mode != "A_original":
+        # Inspect pre-NFKC clusters non-destructively so legitimate multi-mark text
+        # (Vietnamese, Arabic, Devanagari, decomposed Latin) is never corrupted.
+        suspicious_comb_clusters, max_comb_run = _inspect_combining_mark_clusters(current)
+        if mode == "E_full" and suspicious_comb_clusters > 0:
+            transforms.append("flag_suspicious_combining_marks")
 
     if mode != "A_original":
         # Step B: NFKC normalization
@@ -338,4 +360,6 @@ def normalize_unicode(text: str, mode: NormalizationMode = "E_full") -> Normaliz
         removed_control_count=removed_ctrl,
         leetspeak_tokens_folded=leet_folded,
         removed_combining_marks_count=removed_comb,
+        suspicious_combining_mark_clusters=suspicious_comb_clusters,
+        max_combining_mark_run=max_comb_run,
     )
