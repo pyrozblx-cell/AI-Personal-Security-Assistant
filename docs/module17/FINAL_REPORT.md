@@ -83,6 +83,6 @@
 
 ## E. Final Status
 
-# **ENGINEERING COMPLETE — HUMAN VALIDATION PENDING**
+# **ENGINEERING COMPLETE — HUMAN VALIDATION WAIVED / NOT CONDUCTED**
 
-All engineering deliverables, risk-communication fixes, regression tests, Docker smoke tests, hygiene checks, and CI validations are complete and verified green. Module 17 is **not** marked **COMPLETE** because **5–10 verified, eligible, voluntary adult human usability sessions** have not yet been documented (`0` verified; `3` informal reports remain `PENDING_VERIFICATION`).
+The project owner has decided **not** to recruit additional human participants. Engineering deliverables, risk-communication fixes, regression tests, Docker smoke tests, hygiene checks, and CI validations are complete and verified green. Human usability testing was **waived by the project owner and not conducted as a verified study**. The three informal tester reports remain unverified and are **not** counted as eligible participants. Module 18 proceeds with this limitation explicitly documented.

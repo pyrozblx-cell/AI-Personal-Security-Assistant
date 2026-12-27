@@ -2,7 +2,7 @@
 
 **Verified Eligible Participants:** **`0`**
 **Unverified Informal Reports:** `3` (`P01`, `P02`, `P03` — `PENDING_VERIFICATION`; adult eligibility, voluntary consent, test dates, and individual task observations have **not** been supplied or verified)
-**Human Testing Status:** **`PENDING_VERIFICATION`** (target: **5–10** verified, eligible, voluntary adult participants)
+**Human Testing Status:** **`ENGINEERING COMPLETE — HUMAN VALIDATION WAIVED / NOT CONDUCTED`** (project owner decided not to recruit additional human participants; `3` informal reports remain `PENDING_VERIFICATION` and are not counted as eligible participants)
 
 > Do **not** fabricate observations, consent, adult eligibility, dates, or successful outcomes. Do **not** convert vague group agreement into a passed usability test. Do **not** record names, emails, or personal information.
 

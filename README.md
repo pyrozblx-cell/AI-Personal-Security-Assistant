@@ -28,7 +28,8 @@ Everyday users encounter phishing links, lookalike domains, deceptive URL scheme
 | **7–8. Optional Threat Intel & Auth** | Complete | Both disabled by default. HTTPS-only VirusTotal/custom JSON adapters with SHA-256-keyed TTL cache; salted `scrypt` auth + SQLite history storing only SHA-256 content digests (never raw URLs/messages) |
 | **9–10. Deployment Hardening** | Complete | Non-root `Dockerfile` (`uid 10001`, optional `INSTALL_ML_INFERENCE`), read-only `docker-compose.yml` (`cap_drop: ALL`, `no-new-privileges`), CI Docker smoke test, `pip check`, tracked-file secret scan |
 | **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, 5 real screenshots, `v0.1.0` pre-release |
-| **17. Controlled Usability Validation** | **ENGINEERING COMPLETE — HUMAN VALIDATION PENDING** | Usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), plain-language risk-communication & neutral `LOW` guidance box, 6 safe example buttons, 8 regression tests (**`0` verified eligible participants; `3` informal reports `PENDING_VERIFICATION`**) |
+| **17. Controlled Usability Validation** | **ENGINEERING COMPLETE — HUMAN VALIDATION WAIVED / NOT CONDUCTED** | Usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), plain-language risk-communication & neutral `LOW` guidance box, 6 safe example buttons, 8 regression tests (human validation waived by project owner; `3` informal reports unverified) |
+| **18. Detection Reliability Research** | Complete (`MODEL_PROMOTION_BLOCKED`) | Verified run `52151254480` baseline & failure audit, dataset/license audit, immutable 7-gate protocol, 9-candidate experiment log, adversarial reliability test suite; `msg-v1.0.0` retained |
 
 ---
 
@@ -180,6 +181,7 @@ No public instance was deployed silently. Current zero-cost hosting comparison (
 - [Module 15 Final Report (Productization & Release Engineering)](docs/module15/FINAL_REPORT.md)
 - [Module 16 Final Report (Public Release & Screenshots)](docs/module16/FINAL_REPORT.md)
 - [Module 17 Usability Validation (Protocol, Template & Report)](docs/module17/FINAL_REPORT.md)
+- [Module 18 Detection Reliability Research & Evaluation](docs/module18/FINAL_REPORT.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---
