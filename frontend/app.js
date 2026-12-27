@@ -69,9 +69,62 @@ async function parseResponseBody(response) {
 }
 
 function formatModeLabel(mode) {
-  if (mode === "hybrid_heuristic_ml") return "hybrid_heuristic_ml (heuristics + ML)";
-  if (mode === "hybrid_partial_ml") return "hybrid_partial_ml (heuristics + partial ML)";
-  return "heuristic_only (heuristics only)";
+  if (mode === "hybrid_heuristic_ml") return "Rule checks + pattern model (hybrid_heuristic_ml)";
+  if (mode === "hybrid_partial_ml") return "Rule checks + partial pattern model (hybrid_partial_ml)";
+  return "Rule checks only (heuristic_only)";
+}
+
+function getRecommendedGuidance(riskLevel) {
+  if (riskLevel === "high") {
+    return {
+      lead: "Strongly suspicious indicators detected — do not open the link or respond to this message.",
+      items: [
+        "Avoid clicking links, downloading attachments, or replying directly to the sender.",
+        "Never share OTPs, verification codes, passwords, PINs, or payment information.",
+        "If this claims to be from a real organization, verify using the official app or website you open yourself.",
+        "Note: a high score indicates strong warning signs, not legal proof of fraud.",
+      ],
+    };
+  }
+  if (riskLevel === "medium") {
+    return {
+      lead: "Caution advised — some warning indicators need independent verification.",
+      items: [
+        "Review the specific warning signs listed below before taking any action.",
+        "Do not click links or share sensitive details until you confirm the request through an official channel you open yourself.",
+        "If you were not expecting this message or link, treat it with extra caution.",
+      ],
+    };
+  }
+  return {
+    lead: "No suspicious indicators were detected by the current checks — this is NOT a safety certification.",
+    items: [
+      "This tool may miss new, subtle, non-English, or sophisticated attacks.",
+      "Do not follow unexpected links or requests merely because the score is low.",
+      "Always verify sensitive requests (logins, payments, OTPs) through independently accessed official channels.",
+    ],
+  };
+}
+
+function renderRecommendedAction(riskLevel) {
+  const box = document.querySelector("#recommended-action");
+  const leadEl = document.querySelector("#recommended-action-lead");
+  const listEl = document.querySelector("#recommended-action-list");
+  if (!box || !leadEl || !listEl) return;
+
+  const guidance = getRecommendedGuidance(riskLevel);
+  box.className = "action-box";
+  if (riskLevel === "low" || riskLevel === "medium" || riskLevel === "high") {
+    box.classList.add(`risk-${riskLevel}`);
+  }
+  leadEl.textContent = guidance.lead;
+  listEl.replaceChildren();
+  guidance.items.forEach((line) => {
+    const li = document.createElement("li");
+    li.textContent = line;
+    listEl.appendChild(li);
+  });
+  box.hidden = false;
 }
 
 function createTag(text, className) {
@@ -97,7 +150,11 @@ function buildStatusChip(label, modelData, isEmbedded) {
   }
   if (isEmbedded && typeof modelData.evaluated_url_count === "number") {
     const skipped = typeof modelData.skipped_url_count === "number" ? modelData.skipped_url_count : 0;
-    parts.push(`urls=${modelData.evaluated_url_count} evaluated, ${skipped} skipped`);
+    if (status === "disabled") {
+      parts.push("rule-based link checks still run automatically");
+    } else {
+      parts.push(`urls=${modelData.evaluated_url_count} evaluated, ${skipped} skipped`);
+    }
   }
 
   const chip = document.createElement("li");
@@ -134,16 +191,16 @@ function renderScoreSummary(data, mode, mlSignal, riskLevel) {
 
   const details = [];
   if (heuristicScore !== null) {
-    details.push(`Heuristic baseline: ${heuristicScore}/100`);
+    details.push(`Rule-check score: ${heuristicScore}/100`);
   }
   if (mlDelta > 0) {
-    details.push(`ML contribution: +${mlDelta}`);
+    details.push(`Pattern-model adjustment: +${mlDelta}`);
   }
   if (floorAdj > 0) {
-    details.push(`Critical floor adjustment: +${floorAdj} (not an ML contribution)`);
+    details.push(`Minimum high-risk adjustment: +${floorAdj} (rule safety floor, not ML)`);
   }
   if (mode !== "heuristic_only" && mlDelta === 0) {
-    details.push("ML contribution: +0");
+    details.push("Pattern-model adjustment: +0");
   }
 
   if (details.length > 0 && (mode !== "heuristic_only" || floorAdj > 0 || heuristicScore !== null)) {
@@ -163,9 +220,9 @@ function renderMlMetadata(data, mode, mlSignal) {
   const chipsList = document.querySelector("#ml-statuses");
   const warningBox = document.querySelector("#embedded-url-warning");
 
-  modeEl.textContent = `Mode: ${formatModeLabel(mode)}`;
+  modeEl.textContent = `Analysis mode: ${formatModeLabel(mode)}`;
   const overallStatus = mlSignal && typeof mlSignal.status === "string" ? mlSignal.status : "disabled";
-  mlStatusEl.textContent = `ML status: ${overallStatus}`;
+  mlStatusEl.textContent = `Optional ML status: ${overallStatus}`;
 
   if (typeof data.model_version === "string" && data.model_version.trim()) {
     versionEl.textContent = `Model version: ${data.model_version}`;
@@ -179,9 +236,9 @@ function renderMlMetadata(data, mode, mlSignal) {
   chipsList.replaceChildren();
   if (mlSignal && typeof mlSignal === "object") {
     const chips = [
-      buildStatusChip("URL model", mlSignal.url_model, false),
-      buildStatusChip("Message model", mlSignal.message_model, false),
-      buildStatusChip("Embedded URL model", mlSignal.embedded_url_model, true),
+      buildStatusChip("URL pattern model", mlSignal.url_model, false),
+      buildStatusChip("Message pattern model", mlSignal.message_model, false),
+      buildStatusChip("Embedded link pattern model", mlSignal.embedded_url_model, true),
     ].filter(Boolean);
     chips.forEach((chip) => chipsList.appendChild(chip));
     chipsList.hidden = chips.length === 0;
@@ -196,6 +253,16 @@ function renderMlMetadata(data, mode, mlSignal) {
     warningBox.textContent = "";
     warningBox.hidden = true;
   }
+}
+
+function appendTagWithSep(header, text, className) {
+  if (header.children.length > 0) {
+    const sep = document.createElement("span");
+    sep.className = "tag-sep";
+    sep.textContent = " · ";
+    header.appendChild(sep);
+  }
+  header.appendChild(createTag(text, className));
 }
 
 function renderFactors(factors) {
@@ -217,23 +284,24 @@ function renderFactors(factors) {
     header.className = "factor-header";
 
     const source = factor.source === "ml" ? "ml" : "heuristic";
-    header.appendChild(createTag(source, `source-${source}`));
+    const sourceLabel = source === "ml" ? "Pattern model" : "Rule check";
+    appendTagWithSep(header, sourceLabel, `source-${source}`);
 
     if (typeof factor.severity === "string" && factor.severity.trim()) {
-      header.appendChild(createTag(factor.severity, ""));
+      appendTagWithSep(header, `${factor.severity} concern`, "");
     }
 
     if (factor.critical_floor === true) {
-      header.appendChild(createTag("critical floor", "floor-tag"));
+      appendTagWithSep(header, "Minimum high-risk score", "floor-tag");
     }
 
     if (factor.code === "ml_embedded_url_supporting") {
-      header.appendChild(createTag("excluded from score", "excluded-tag"));
+      appendTagWithSep(header, "Excluded from score", "excluded-tag");
     } else if (typeof factor.contribution === "number" && factor.contribution > 0) {
       const label = factor.code === "critical_floor_adjustment"
-        ? `floor +${factor.contribution}`
-        : `+${factor.contribution}`;
-      header.appendChild(createTag(label, factor.critical_floor ? "floor-tag" : "delta-tag"));
+        ? `Safety floor +${factor.contribution}`
+        : `+${factor.contribution} pts`;
+      appendTagWithSep(header, label, factor.critical_floor ? "floor-tag" : "delta-tag");
     }
 
     const msg = document.createElement("p");
@@ -294,6 +362,7 @@ function renderResult(data) {
   const mlSignal = data.ml_signal && typeof data.ml_signal === "object" ? data.ml_signal : null;
 
   renderScoreSummary(data, mode, mlSignal, riskLevel);
+  renderRecommendedAction(riskLevel);
   renderMlMetadata(data, mode, mlSignal);
   renderThreatIntel(data.threat_intel);
   renderFactors(data.factors);

@@ -139,7 +139,7 @@ code { background: #101722; padding: 1px 5px; border-radius: 4px; font-size: .86
   background: #26364b;
   color: #e8edf5;
 }
-.risk-badge.risk-low { background: #183a34; color: #8de6d7; border: 1px solid #2f7d70; }
+.risk-badge.risk-low { background: #1e2b3b; color: #d6e2f0; border: 1px solid #607793; }
 .risk-badge.risk-medium { background: #3f3116; color: #ffd580; border: 1px solid #8a6b28; }
 .risk-badge.risk-high { background: #411d24; color: #ff9ea8; border: 1px solid #a63d4d; }
 .score-line { margin: 0; font-size: 1.05rem; font-weight: 600; color: #e8edf5; }
@@ -153,10 +153,27 @@ code { background: #101722; padding: 1px 5px; border-radius: 4px; font-size: .86
   overflow: hidden;
   margin: 8px 0 14px;
 }
-.score-meter { height: 100%; width: 0; background: #79c5bb; transition: width .2s ease; }
-.score-meter.risk-low { background: #3cb39f; }
+.score-meter { height: 100%; width: 0; background: #6f8aa8; transition: width .2s ease; }
+.score-meter.risk-low { background: #6f8aa8; }
 .score-meter.risk-medium { background: #d4a13d; }
 .score-meter.risk-high { background: #d15b6a; }
+
+.action-box {
+  margin: 14px 0 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #40516a;
+  background: #152030;
+  color: #e4ecf7;
+}
+.action-box.risk-low { border-color: #607793; background: #162233; }
+.action-box.risk-medium { border-color: #a68030; background: #302612; }
+.action-box.risk-high { border-color: #b54556; background: #351920; }
+.action-box h3 { margin: 0 0 6px; font-size: .98rem; color: #f0f5fc; }
+.action-lead { margin: 0 0 8px; font-size: .92rem; font-weight: 600; }
+.action-list { margin: 0; padding-left: 18px; font-size: .9rem; line-height: 1.5; }
+.action-list li { margin: 4px 0; }
+.tag-sep { color: #7e91aa; font-size: .78rem; user-select: text; }
 
 .meta-grid { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #131c29; border: 1px solid #28364a; }
 .meta-item { margin: 0; font-size: .88rem; color: #c4d0e0; }

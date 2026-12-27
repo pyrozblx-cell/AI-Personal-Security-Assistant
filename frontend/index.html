@@ -36,7 +36,9 @@
         <button type="button" class="example-btn" data-type="url" data-sample="https://www.wikipedia.org">Legitimate URL</button>
         <button type="button" class="example-btn" data-type="url" data-sample="https://paypal-security-update.example/signin">Lookalike URL</button>
         <button type="button" class="example-btn" data-type="message" data-sample="Hey, are we still meeting for lunch at 1pm tomorrow?">Everyday SMS</button>
+        <button type="button" class="example-btn" data-type="message" data-sample="Your parcel #1042 has been dispatched and is scheduled for delivery tomorrow between 9 AM and 5 PM.">Legitimate delivery SMS</button>
         <button type="button" class="example-btn" data-type="message" data-sample="URGENT! Share your verification code immediately or your account will be suspended.">Urgency / OTP lure</button>
+        <button type="button" class="example-btn" data-type="message" data-sample="Account alert: please review activity at https://paypal-security-update.example/signin">SMS with lookalike link</button>
       </div>
 
       <form id="analysis-form" novalidate>
@@ -77,6 +79,12 @@
       <div class="meter-wrap" aria-hidden="true">
         <div id="score-meter" class="score-meter"></div>
       </div>
+
+      <section id="recommended-action" class="action-box" aria-labelledby="recommended-action-title" hidden>
+        <h3 id="recommended-action-title">Recommended next step</h3>
+        <p id="recommended-action-lead" class="action-lead"></p>
+        <ul id="recommended-action-list" class="action-list"></ul>
+      </section>
 
       <div id="analysis-meta" class="meta-grid" hidden>
         <p id="analysis-mode" class="meta-item"></p>

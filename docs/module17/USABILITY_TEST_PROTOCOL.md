@@ -1,6 +1,6 @@
 # Module 17 — Controlled Usability Test Protocol
 
-**Status:** Protocol ready; **human participant testing has NOT yet been conducted** (0 participants completed).
+**Status:** Protocol ready; **confirmed eligible human participant testing has NOT yet been completed** (`0` eligible participants). Informal single-user observations without confirmed adult eligibility and voluntary consent are tracked separately in [FINAL_REPORT.md](FINAL_REPORT.md) and are **not** counted toward the 5–10 participant target.
 **Scope:** Educational security prototype (`v0.1.0`, `ENABLE_ML=false` default, `msg-v1.0.0` retained / `MODEL_PROMOTION_BLOCKED`).
 
 > **Usability testing ≠ detector accuracy testing.** This protocol measures whether people can **use the interface, understand risk explanations, and avoid misinterpreting warnings**. It does **not** measure real-world phishing/scam detection accuracy, recall, or false-positive rates.
@@ -41,7 +41,7 @@ APP_ENV=development python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 - Verify `http://127.0.0.1:8000/api/health` returns `{"status":"ok",...,"ml_status":{"enabled":false,...}}`.
-- Open `http://127.0.0.1:8000` in a clean browser profile (no personal bookmarks/extensions visible).
+- Verify `http://127.0.0.1:8000` displays all 6 safe built-in example buttons (`Legitimate URL`, `Lookalike URL`, `Everyday SMS`, `Legitimate delivery SMS`, `Urgency / OTP lure`, and `SMS with lookalike link`).
 - Do not coach participants on which button to click unless they explicitly ask to skip a task.
 
 ## 5. Exact Task Instructions

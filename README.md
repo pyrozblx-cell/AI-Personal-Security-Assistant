@@ -28,7 +28,7 @@ Everyday users encounter phishing links, lookalike domains, deceptive URL scheme
 | **7–8. Optional Threat Intel & Auth** | Complete | Both disabled by default. HTTPS-only VirusTotal/custom JSON adapters with SHA-256-keyed TTL cache; salted `scrypt` auth + SQLite history storing only SHA-256 content digests (never raw URLs/messages) |
 | **9–10. Deployment Hardening** | Complete | Non-root `Dockerfile` (`uid 10001`, optional `INSTALL_ML_INFERENCE`), read-only `docker-compose.yml` (`cap_drop: ALL`, `no-new-privileges`), CI Docker smoke test, `pip check`, tracked-file secret scan |
 | **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, 5 real screenshots, `v0.1.0` pre-release |
-| **17. Controlled Usability Validation** | In Progress (75%) | Reproducible usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), automated explanation/privacy/contract tests, blank anonymous participant template (**0 human sessions completed — pending**) |
+| **17. Controlled Usability Validation** | In Progress | Reproducible usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), plain-language risk-communication & neutral `LOW` guidance box, 6 safe example buttons (incl. `Legitimate delivery SMS` & `SMS with lookalike link`), regression tests (**0 confirmed eligible human sessions — pending**) |
 
 ---
 
