@@ -151,6 +151,7 @@ class NormalizedTextResult:
     removed_zero_width_count: int
     removed_control_count: int
     leetspeak_tokens_folded: int
+    removed_combining_marks_count: int = 0
 
 
 def _safe_unicode_text(raw: str) -> tuple[str, bool]:
@@ -176,6 +177,27 @@ def detect_scripts(text: str) -> tuple[str, ...]:
                 scripts.add(prefix)
                 break
     return tuple(sorted(scripts))
+
+
+def _collapse_stacked_combining_marks(text: str, max_consecutive: int = 1) -> tuple[str, int]:
+    """Collapse excessive stacked combining marks (category ``Mn``, e.g., Zalgo obfuscation).
+
+    Preserves legitimate single combining marks used in accented Latin and Indic scripts.
+    """
+    out: list[str] = []
+    run = 0
+    removed = 0
+    for ch in text:
+        if unicodedata.category(ch) == "Mn":
+            run += 1
+            if run <= max_consecutive:
+                out.append(ch)
+            else:
+                removed += 1
+        else:
+            run = 0
+            out.append(ch)
+    return "".join(out), removed
 
 
 def _fold_token_confusables(token: str) -> tuple[str, bool]:
@@ -230,8 +252,17 @@ def normalize_unicode(text: str, mode: NormalizationMode = "E_full") -> Normaliz
     is_mixed = len(initial_scripts) >= 2
     removed_zw = 0
     removed_ctrl = 0
+    removed_comb = 0
     confusable_hit = False
     leet_folded = 0
+
+    if mode == "E_full":
+        # Collapse excessive stacked combining marks BEFORE NFKC composes the first mark
+        # onto the base letter (so Zalgo stacks are counted accurately without harming single marks).
+        current, comb_count = _collapse_stacked_combining_marks(current, max_consecutive=1)
+        if comb_count:
+            removed_comb = comb_count
+            transforms.append("collapse_stacked_combining_marks")
 
     if mode != "A_original":
         # Step B: NFKC normalization
@@ -267,7 +298,7 @@ def normalize_unicode(text: str, mode: NormalizationMode = "E_full") -> Normaliz
             current = conf_norm
 
     if mode == "E_full":
-        # Step E: Control-character stripping + safe token-level leetspeak folding
+        # Step E: Control-character stripping and safe leetspeak folding
         current, ctrl_count = _CONTROL_RE.subn(" ", current)
         if ctrl_count:
             removed_ctrl = ctrl_count
@@ -306,4 +337,5 @@ def normalize_unicode(text: str, mode: NormalizationMode = "E_full") -> Normaliz
         removed_zero_width_count=removed_zw,
         removed_control_count=removed_ctrl,
         leetspeak_tokens_folded=leet_folded,
+        removed_combining_marks_count=removed_comb,
     )

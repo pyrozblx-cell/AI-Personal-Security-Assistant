@@ -75,6 +75,7 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
     changed_texts = 0
     zero_width_total = 0
     control_total = 0
+    combining_total = 0
     leet_tokens_total = 0
 
     for text in texts:
@@ -87,6 +88,7 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
             confusable_hits += 1
         zero_width_total += res.removed_zero_width_count
         control_total += res.removed_control_count
+        combining_total += res.removed_combining_marks_count
         leet_tokens_total += res.leetspeak_tokens_folded
         for name in res.applied_transforms:
             transform_counts[name] += 1
@@ -101,9 +103,23 @@ def summarize_unicode_telemetry(texts: list[str], mode: NormalizationMode) -> di
         "confusable_substitution_texts": confusable_hits,
         "removed_zero_width_chars": zero_width_total,
         "removed_control_chars": control_total,
+        "removed_combining_marks": combining_total,
         "leetspeak_tokens_folded": leet_tokens_total,
         "transform_counts": dict(transform_counts.most_common()),
     }
+
+
+def extract_obfuscation_feature_row(text: str) -> list[float]:
+    """Extract compact numeric Unicode-obfuscation cues from raw text (mode ``E_full``)."""
+    res = normalize_unicode(text, mode="E_full")
+    return [
+        float(res.is_mixed_script),
+        float(res.has_confusable_substitution),
+        float(min(res.removed_zero_width_count, 10)) / 10.0,
+        float(min(res.removed_combining_marks_count, 10)) / 10.0,
+        float(min(res.removed_control_count, 10)) / 10.0,
+        float(min(res.leetspeak_tokens_folded, 10)) / 10.0,
+    ]
 
 
 def _build_char_word_union():
@@ -526,6 +542,86 @@ def run_module14_experiments(output_dir: Path) -> dict[str, object]:
         entry = _eval_model(pipe, tuned["threshold"], mode)
         entry["threshold_tuned_on_val"] = tuned
         candidates[name] = entry
+
+    # Experimental candidate: TF-IDF (word+char, E_full) + explicit Unicode obfuscation cues.
+    from scipy.sparse import csr_matrix, hstack
+
+    d_e = prep_cache["E_full"]
+    vec_obf = _build_char_word_union()
+    X_tr_txt = vec_obf.fit_transform(d_e["tr"])
+    X_va_txt = vec_obf.transform(d_e["va"])
+    X_ind_txt = vec_obf.transform(d_e["ind"])
+    X_bal_txt = vec_obf.transform(d_e["bal"])
+    X_ev_txt = vec_obf.transform(d_e["ev"])
+    X_sm_txt = vec_obf.transform(d_e["smish"])
+
+    def _obf_mat(texts: list[str]):
+        return csr_matrix(np.asarray([extract_obfuscation_feature_row(t) for t in texts], dtype=np.float64))
+
+    X_tr_obf = hstack([X_tr_txt, _obf_mat(tr_raw)], format="csr")
+    X_va_obf = hstack([X_va_txt, _obf_mat(va_raw)], format="csr")
+    X_ind_obf = hstack([X_ind_txt, _obf_mat(ind_raw)], format="csr")
+    X_bal_obf = hstack([X_bal_txt, _obf_mat(bal_raw)], format="csr")
+    X_ev_obf = hstack([X_ev_txt, _obf_mat(eval_raw)], format="csr")
+    X_sm_obf = hstack([X_sm_txt, _obf_mat(smish_raw)], format="csr")
+
+    clf_obf = LogisticRegression(alpha=0.5, max_iter=1000, class_weight="balanced", random_state=RANDOM_SEED)
+    clf_obf.fit(X_tr_obf, y_tr)
+    va_sc_obf = clf_obf.predict_proba(X_va_obf)[:, 1]
+    tuned_obf = tune_threshold_on_validation(y_va, va_sc_obf, max_fpr=0.05)
+    thr_obf = tuned_obf["threshold"]
+
+    ind_sc_o = clf_obf.predict_proba(X_ind_obf)[:, 1]
+    bal_sc_o = clf_obf.predict_proba(X_bal_obf)[:, 1]
+    ev_sc_o = clf_obf.predict_proba(X_ev_obf)[:, 1]
+    sm_sc_o = clf_obf.predict_proba(X_sm_obf)[:, 1]
+    ind_pred_o = (ind_sc_o >= thr_obf).astype(int)
+    bal_pred_o = (bal_sc_o >= thr_obf).astype(int)
+    ev_pred_o = (ev_sc_o >= thr_obf).astype(int)
+    sm_hits_o = int(np.sum(sm_sc_o >= thr_obf))
+    sm_tot_o = len(sm_sc_o)
+
+    def _fpr_o(mask):
+        fps, tot, rate, ci = _simple_fpr(ind_pred_o, mask)
+        return {"fp": fps, "total": tot, "fpr": rate, "ci95": ci}
+
+    def _rec_o(mask):
+        hits, tot, rate, ci = _simple_recall(ind_pred_o, mask)
+        return {"tp": hits, "total": tot, "recall": rate, "ci95": ci}
+
+    candidates["m14_word_char_obf_signals_logreg_E"] = {
+        "normalization_mode": "E_full+obf_features",
+        "threshold": thr_obf,
+        "threshold_tuned_on_val": tuned_obf,
+        "independent_full": metrics_with_ci(y_ind, ind_pred_o, ind_sc_o),
+        "independent_balanced": metrics_with_ci(y_bal, bal_pred_o, bal_sc_o),
+        "threshold_matched_independent_balanced": compute_threshold_matched_metrics(
+            y_bal.tolist(), bal_sc_o.tolist(), target_fpr=0.05, target_tpr=0.95
+        ),
+        "threshold_matched_realistic_eval": compute_threshold_matched_metrics(
+            eval_y.tolist(), ev_sc_o.tolist(), target_fpr=0.05, target_tpr=0.95
+        ),
+        "by_source_and_language": {
+            "exais_all_ham": _fpr_o(ind_exais_all),
+            "exais_txn_ham": _fpr_o(ind_exais_txn),
+            "audr_all_ham": _fpr_o(ind_audr_all),
+            "audr_txn_ham": _fpr_o(ind_audr_txn),
+            "audr_ascii_ham": _fpr_o(ind_audr_ascii),
+            "audr_non_ascii_ham": _fpr_o(ind_audr_non_ascii),
+            "independent_all_txn_ham": _fpr_o(ind_txn_all_ham),
+            "sms_gateway_all_scam": _rec_o(ind_gw_all),
+            "sms_gateway_ascii_scam": _rec_o(ind_gw_ascii),
+            "sms_gateway_non_ascii_scam": _rec_o(ind_gw_non_ascii),
+        },
+        "mendeley_held_out_smishing": {
+            "tp": sm_hits_o,
+            "total": sm_tot_o,
+            "recall": round(sm_hits_o / sm_tot_o, 4) if sm_tot_o else 0.0,
+            "ci95": wilson_ci(sm_hits_o, sm_tot_o),
+        },
+        "realistic_eval": metrics_with_ci(eval_y, ev_pred_o, ev_sc_o),
+        "realistic_by_category": _category_breakdown(eval_cats, eval_y, ev_pred_o, ev_sc_o),
+    }
 
     baseline_ind_txn_fpr = float(
         candidates["existing_msg_v1_uci_only"]["by_source_and_language"]["independent_all_txn_ham"]["fpr"]

@@ -11,6 +11,7 @@ from app.main import create_app
 from app.ml.module13_independent_eval import compute_leakage_counts
 from app.ml.module14_sms_experiments import (
     compute_source_overlap_report,
+    extract_obfuscation_feature_row,
     summarize_unicode_telemetry,
 )
 from app.ml.registry import MESSAGE_MODEL_SPEC
@@ -212,3 +213,78 @@ def test_module14_modules_have_no_heavy_imports_at_top_level():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_combining_marks_collapse_zalgo_without_destroying_legitimate_marks():
+    zalgo = "p\u0301\u0302\u0303a\u0300\u0301ypal"
+    res = normalize_unicode(zalgo, mode="E_full")
+    assert res.removed_combining_marks_count == 3
+    assert "collapse_stacked_combining_marks" in res.applied_transforms
+    # Idempotent after collapsing stacked combining marks.
+    res2 = normalize_unicode(res.normalized_text, mode="E_full")
+    assert res2.normalized_text == res.normalized_text
+
+    # Single combining mark (legitimate Devanagari / decomposed Latin) is preserved.
+    single_mark = "e\u0301cole"
+    single_res = normalize_unicode(single_mark, mode="E_full")
+    assert single_res.removed_combining_marks_count == 0
+
+
+def test_obfuscation_feature_row_bounds_and_signals():
+    clean = extract_obfuscation_feature_row("Hey, see you at lunch tomorrow.")
+    assert clean == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    obf = extract_obfuscation_feature_row("p\u0430y\u200bp\u0301\u0302al \x07 l0cked")
+    assert len(obf) == 6
+    assert all(0.0 <= val <= 1.0 for val in obf)
+    assert obf[0] == 1.0  # is_mixed_script
+    assert obf[1] == 1.0  # has_confusable_substitution
+    assert obf[2] > 0.0  # zero-width
+    assert obf[3] > 0.0  # stacked combining marks
+    assert obf[4] > 0.0  # control chars
+    assert obf[5] > 0.0  # leetspeak
+
+
+def test_api_handles_adversarial_json_nested_encoded_urls_and_repeated_chars():
+    import time
+
+    app = create_app(Settings(enable_ml=False, rate_limit_requests=100))
+    client = TestClient(app)
+
+    # Missing fields & unexpected types
+    assert client.post("/api/analyze", json={}).status_code == 422
+    assert client.post("/api/analyze", json={"content": 12345, "content_type": "url"}).status_code == 422
+    assert client.post("/api/analyze", json={"content": ["x"], "content_type": "message"}).status_code == 422
+
+    # Extremely large numeric JSON value
+    huge = client.post(
+        "/api/analyze",
+        content='{"content": ' + ("9" * 500) + ', "content_type": "url"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert huge.status_code in {400, 422}
+
+    # Malformed JSON
+    bad_json = client.post(
+        "/api/analyze",
+        content='{"content": "hello",',
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_json.status_code in {400, 422}
+
+    # Encoded and nested URLs safely analyzed without crashing
+    for url in (
+        "https://example.org/login?next=https%3A%2F%2Fevil.example%2Fphish",
+        "https://paypal.com@evil.example/https://safe.example/verify",
+    ):
+        resp = client.post("/api/analyze", json={"content": url, "content_type": "url"})
+        assert resp.status_code == 200
+        assert 0 <= resp.json()["score"] <= 100
+
+    # Repeated-character normalization completes quickly (no catastrophic backtracking)
+    start = time.monotonic()
+    rep_res = normalize_unicode("a\u0301\u0302" * 500 + "\u200b" * 500 + "0" * 500, mode="E_full")
+    elapsed = time.monotonic() - start
+    assert elapsed < 2.0
+    assert rep_res.removed_zero_width_count == 500
+    assert rep_res.removed_combining_marks_count == 500
