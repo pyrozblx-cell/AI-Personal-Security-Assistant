@@ -11,7 +11,7 @@ Every call returns `NormalizedTextResult`, keeping `original_text` unchanged alo
 | `B_nfkc` | Unicode `NFKC` normalization only. |
 | `C_nfkc_zw` | `B_nfkc` + zero-width/invisible stripping + unusual whitespace normalization + whitespace collapse. |
 | `D_nfkc_zw_confusables` | `C_nfkc_zw` + targeted Cyrillic/Greek → Latin confusable folding strictly on mixed-script tokens containing Latin. |
-| `E_full` | `D_nfkc_zw_confusables` + C0/C1 control-char stripping + safe token-level leetspeak folding (skips pure numbers, OTPs, amounts, URLs, emails, and short codes like `AB1234` / `5G`). |
+| `E_full` | `D_nfkc_zw_confusables` + stacked combining-mark collapsing (pre-NFKC, `Mn` runs > 1 collapsed to 1) + C0/C1 control-char stripping + safe token-level leetspeak folding (skips pure numbers, OTPs, amounts, URLs, emails, and short codes like `AB1234` / `5G`). |
 
 ## Telemetry on Untouched Zenodo `25485809` Independent Set (CI Run `52137137938`)
 
@@ -41,5 +41,6 @@ Zero zero-width characters appeared in this Zenodo snapshot, while **23.9% (`1,7
 | `m14_svc_E_full` | `E_full` | 0.480 | 0.7581 | **0.7152** | **0.1994** | **0.1125** | 0.7836 | **0.9525 / 0.6912** | **0.9231** | **0.0000** |
 
 ## Key Engineering Finding
-- `E_full` improved ranking (`PR-AUC +0.0154`), calibration (`Brier -0.0053`), `realistic-eval` F1 (`+0.0211`), and eliminated `realistic-eval` modern phishing misses (`FNR 0.1250 → 0.0000`).
-- However, `GW non_ascii` recall improved only slightly (`0.6887 → 0.6912`). Folding homoglyphs *without* adding an explicit `is_mixed_script` / `has_confusable_substitution` indicator feature removes the attacker's obfuscation cue, and the remaining non-ASCII scams contain emojis, curly quotes, or non-Latin characters outside the targeted Cyrillic/Greek map.
+- `E_full` improved ranking (`PR-AUC +0.0149` in run `52139098903`: `0.6998 → 0.7147`), calibration (`Brier -0.0050`: `0.2047 → 0.1997`), `realistic-eval` F1 (`+0.0211`), and eliminated `realistic-eval` modern phishing misses (`FNR 0.1250 → 0.0000`).
+- Stacked combining-mark collapsing recorded `0` removals across both Zenodo ham (`2,711`) and `SMS_Gateway` (`7,413`), while stopping Zalgo-style adversarial stacks without damaging legitimate single combining marks.
+- Feeding 6 obfuscation cue features directly into `m14_word_char_obf_signals_logreg_E` *hurt* OOD metrics (`PR-AUC 0.6643`, `GW non_ascii 0.6654`), showing that explicit obfuscation scoring should be kept deterministic/explainable (or calibrated with matching training prevalence) rather than mixed blindly into linear TF-IDF weights.

@@ -1,9 +1,9 @@
 # Module 14 — SMS Security Reliability Upgrade
 
-Module 14 adds an isolated, idempotent Unicode and homoglyph preprocessing system, expands leakage-checked model evaluation across 8 experimental candidates + baseline, runs comprehensive adversarial/multilingual/security tests, and enforces strict pre-declared promotion gates.
+Module 14 adds an isolated, idempotent Unicode and homoglyph preprocessing system, expands leakage-checked model evaluation across 9 experimental candidates + baseline, runs comprehensive adversarial/multilingual/security tests, and enforces strict pre-declared promotion gates.
 
-**Production decision:** `MODULE14_COMPLETE_MODEL_PROMOTION_BLOCKED`  
-**Active runtime model:** `msg-v1.0.0` (unchanged; CI run `52137137938` artifact SHA-256 `b6410dfb75be31e4a5256176df9ee178f2a203fa1936dbde8d3eda584c7a534a`).
+**Production decision:** `MODEL_PROMOTION_BLOCKED` (`MODULE14_COMPLETE_MODEL_PROMOTION_BLOCKED`)  
+**Active runtime model:** `msg-v1.0.0` (unchanged; CI run `52139098903` artifact SHA-256 `24ff4e44813db152a0ed2075a7633f1ff5357627d5352e6ced8ae71a5836144d`).
 
 ## Documents
 - [UNICODE_EVALUATION.md](UNICODE_EVALUATION.md) — Normalization design, modes A–E, telemetry, and ablation results.
@@ -30,4 +30,4 @@ python -m app.ml.module14_sms_experiments --output-dir ../ml-models/module14-rep
 python -m pytest -v -rs
 python -m ruff check app tests
 ```
-Verified on GitHub Actions run [`52137137938`](https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant/actions/runs/52137137938) (`tests=426, skipped=0, failures=0, errors=0`).
+Verified on GitHub Actions run [`52139098903`](https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant/actions/runs/52139098903) (`tests=429, skipped=0, failures=0, errors=0`).
