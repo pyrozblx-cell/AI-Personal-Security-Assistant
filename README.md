@@ -27,7 +27,8 @@ Everyday users encounter phishing links, lookalike domains, deceptive URL scheme
 | **6, 11–14. Reliability & Unicode Research** | Complete | `realistic-eval-v1.0.0`, Zenodo `10.5281/zenodo.25485809` untouched evaluation, leakage verification (`compute_leakage_counts`), threshold-matched `TPR@5%FPR` / `FPR@95%TPR`, non-destructive script-aware Unicode/homoglyph telemetry (`unicode_norm.py`); `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
 | **7–8. Optional Threat Intel & Auth** | Complete | Both disabled by default. HTTPS-only VirusTotal/custom JSON adapters with SHA-256-keyed TTL cache; salted `scrypt` auth + SQLite history storing only SHA-256 content digests (never raw URLs/messages) |
 | **9–10. Deployment Hardening** | Complete | Non-root `Dockerfile` (`uid 10001`, optional `INSTALL_ML_INFERENCE`), read-only `docker-compose.yml` (`cap_drop: ALL`, `no-new-privileges`), CI Docker smoke test, `pip check`, tracked-file secret scan |
-| **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, `v0.1.0` release notes |
+| **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, 5 real screenshots, `v0.1.0` pre-release |
+| **17. Controlled Usability Validation** | In Progress (75%) | Reproducible usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), automated explanation/privacy/contract tests, blank anonymous participant template (**0 human sessions completed — pending**) |
 
 ---
 
@@ -177,6 +178,8 @@ No public instance was deployed silently. Current zero-cost hosting comparison (
 - [Release Notes (`v0.1.0`)](docs/module16/RELEASE_NOTES.md)
 - [Module 14 Final Report (Unicode & SMS Evaluation)](docs/module14/FINAL_REPORT.md)
 - [Module 15 Final Report (Productization & Release Engineering)](docs/module15/FINAL_REPORT.md)
+- [Module 16 Final Report (Public Release & Screenshots)](docs/module16/FINAL_REPORT.md)
+- [Module 17 Usability Validation (Protocol, Template & Report)](docs/module17/FINAL_REPORT.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---

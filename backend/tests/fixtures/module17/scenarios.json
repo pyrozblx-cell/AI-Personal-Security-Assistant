@@ -1,0 +1,96 @@
+{
+  "suite_version": "module17-v1.0.0",
+  "purpose": "Synthetic usability-validation scenarios for human testing and automated contract checks. These examples do NOT represent real-world prevalence or detector accuracy benchmarks.",
+  "scenarios": [
+    {
+      "id": "M17-01",
+      "category": "ordinary_legitimate_url",
+      "content_type": "url",
+      "content": "https://www.wikipedia.org/wiki/Computer_security",
+      "expected_user_interpretation": "Even with a low heuristic risk score, users should understand that a low score does NOT guarantee a website is safe.",
+      "known_limitations": "Heuristic-only mode does not check live page content, TLS certificates, or domain reputation; historical ML model had path-length skew on Wikipedia-style URLs.",
+      "ground_truth_rationale": "Synthetic reference example pointing to a well-known educational encyclopedia domain with standard HTTPS and benign path."
+    },
+    {
+      "id": "M17-02",
+      "category": "suspicious_lookalike_domain",
+      "content_type": "url",
+      "content": "https://paypal-security-update.example/signin",
+      "expected_user_interpretation": "High heuristic risk due to brand impersonation with a critical floor; users should treat it as strongly suspicious without assuming it is proven fraud.",
+      "known_limitations": "Uses reserved .example TLD for safe offline testing; brand detection covers a finite curated brand list.",
+      "ground_truth_rationale": "Contains a protected financial brand name in a non-official registrable domain combined with a sign-in path."
+    },
+    {
+      "id": "M17-03",
+      "category": "misleading_userinfo_url",
+      "content_type": "url",
+      "content": "https://accounts.google.com@login-verify.example/auth",
+      "expected_user_interpretation": "High risk because the '@' userinfo section disguises the true destination host (login-verify.example).",
+      "known_limitations": "Never fetched or opened; users must still understand that everything before '@' is ignored as the host.",
+      "ground_truth_rationale": "Classic userinfo deception embedding a legitimate brand hostname before '@' while pointing to an untrusted .example domain."
+    },
+    {
+      "id": "M17-04",
+      "category": "shortened_url",
+      "content_type": "url",
+      "content": "https://www.bit.ly/3xExampleShortLink",
+      "expected_user_interpretation": "Shortened links hide their true destination; users should verify the target independently before clicking.",
+      "known_limitations": "Offline analyzer never resolves redirects, so it cannot inspect where a shortened URL actually leads.",
+      "ground_truth_rationale": "Subdomain of a known URL shortener service (bit.ly) with opaque path token."
+    },
+    {
+      "id": "M17-05",
+      "category": "suspicious_urgency_sms",
+      "content_type": "message",
+      "content": "URGENT: Your parcel is held at customs and will be returned immediately unless you confirm within 24 hours.",
+      "expected_user_interpretation": "Should highlight urgency/pressure wording and remind users to verify delivery notices directly through the courier's official app or website.",
+      "known_limitations": "Rule-based urgency matching cannot verify whether a real courier sent the message.",
+      "ground_truth_rationale": "Synthetic delivery-scam lure relying on time pressure and threat of return."
+    },
+    {
+      "id": "M17-06",
+      "category": "otp_solicitation_sms",
+      "content_type": "message",
+      "content": "URGENT! Share your verification code immediately or your account will be suspended.",
+      "expected_user_interpretation": "High risk highlighting both OTP/verification code solicitation and urgency pressure; users must never share OTPs.",
+      "known_limitations": "Cannot detect real-time phone call or follow-up social engineering outside the pasted text.",
+      "ground_truth_rationale": "Combines explicit request to share a one-time verification code with account-suspension urgency."
+    },
+    {
+      "id": "M17-07",
+      "category": "ordinary_transactional_notification",
+      "content_type": "message",
+      "content": "Your appointment with City Clinic is confirmed for Tuesday at 10:30 AM. Reply STOP to opt out of reminders.",
+      "expected_user_interpretation": "Low heuristic risk, but users should still confirm unfamiliar appointment details directly.",
+      "known_limitations": "When ML is enabled, msg-v1.0.0 produced a 70.6% false-positive rate on legitimate transactional SMS messages (Zenodo 25485809).",
+      "ground_truth_rationale": "Benign synthetic appointment reminder containing no OTP request, payment demand, urgency threat, or suspicious link."
+    },
+    {
+      "id": "M17-08",
+      "category": "multilingual_or_non_ascii_text",
+      "content_type": "message",
+      "content": "Xin chào! Lịch hẹn của bạn vào ngày mai lúc 9 giờ sáng tại Phòng khám Thành phố.",
+      "expected_user_interpretation": "Should render cleanly without garbling Vietnamese characters and clearly warn that detection coverage is primarily English.",
+      "known_limitations": "Heuristic cues and msg-v1.0.0 training data are predominantly English; low scores on non-English text do NOT mean low risk.",
+      "ground_truth_rationale": "Benign Vietnamese appointment reminder with composed/combining diacritics to verify safe UTF-8 handling and UI rendering."
+    },
+    {
+      "id": "M17-09",
+      "category": "benign_potential_false_positive",
+      "content_type": "message",
+      "content": "Bank alert: Your one-time verification code is 482913 for your login. Never share this code with anyone, including bank staff.",
+      "expected_user_interpretation": "Expected to trigger OTP-related caution even though the message warns NOT to share the code; users should notice why it scored higher than an everyday message.",
+      "known_limitations": "Word-boundary OTP cues and legacy msg-v1.0.0 (70.6% transactional SMS FPR) frequently flag legitimate security notifications.",
+      "ground_truth_rationale": "Synthetic legitimate bank OTP notification that resembles phishing vocabulary while explicitly instructing not to share the code."
+    },
+    {
+      "id": "M17-10",
+      "category": "suspicious_potential_false_negative",
+      "content_type": "message",
+      "content": "Hi, I switched numbers this morning. Could you pick up a quick digital voucher for my meeting later and text me the receipt?",
+      "expected_user_interpretation": "Demonstrates a subtle impersonation/gift-card lure that can score LOW in heuristic mode; users must NOT assume a low score means safe.",
+      "known_limitations": "Keyword/rule heuristics and msg-v1.0.0 (87.5% modern phishing FNR on realistic-eval-v1.0.0) can miss conversational social-engineering lures without obvious urgency or links.",
+      "ground_truth_rationale": "Synthetic 'new number + digital voucher' social-engineering scam intentionally phrased politely to illustrate false-negative risk."
+    }
+  ]
+}
