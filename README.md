@@ -2,95 +2,108 @@
 
 An educational, security-hardened web toolkit for analyzing suspicious **URLs** and **messages (SMS/email text)** using deterministic offline heuristics, optional offline-trained `.skops` ML models with bounded explainable hybrid scoring, optional threat intelligence, and optional privacy-safe user accounts/history.
 
-> **Disclaimer:** This is an educational prototype — **not** production-certified security software. Risk scores are heuristic/statistical pattern indicators, **not** real-world probabilities of fraud. A low score does not prove content is safe; a high score does not prove fraud.
+> **Educational Prototype Warning:** This is an educational security prototype, **not** a certified fraud-detection system. A low-risk score does **not** establish that a message or URL is safe, and a high-risk score does **not** prove fraud. Never enter real passwords, OTPs, banking credentials, or private personal information into the analyzer.
 
 ---
 
-## Capabilities (Modules 1–10)
+## Problem & Approach
 
-| Module | Status | Highlights |
+Everyday users encounter phishing links, lookalike domains, deceptive URL schemes, and urgent scam messages. Rather than claiming black-box certainty, this project pairs:
+
+1. **Deterministic offline heuristics (always on)** — domain/PSL inspection, homograph and brand-impersonation checks, dangerous-scheme blocking, embedded URL extraction, and word-boundary scam cues.
+2. **Optional, default-closed ML scoring (`ENABLE_ML=false` by default)** — `.skops` models loaded once at startup only when independently pinned SHA-256 hashes match, fused with strict caps so ML cannot suppress critical heuristic findings.
+3. **Radical honesty about limitations** — every experiment is evaluated on untouched independent datasets with leakage checks, and underperforming candidate models are explicitly blocked from promotion (`msg-v1.0.0` remains retained).
+
+---
+
+## Main Features (Modules 1–16)
+
+| Module(s) | Status | Key Capabilities |
 | :--- | :--- | :--- |
-| **1. Foundation & Testing** | Complete | Python 3.12 (`uv`), split dependencies, `FRONTEND_DIR` resolution, malformed URL handling, API tests, frontend error handling |
-| **2. Hardened Heuristic Engine v2** | Complete | Offline PSL domain parsing (`tldextract`), IPv4/IPv6 & obfuscated IP checks, IDN/punycode/mixed-script homograph detection, brand impersonation + leet-speak lookalikes, userinfo deception, dangerous scheme bypass, shortener subdomains, embedded URL extraction (max 5), word-boundary cues, deduplicated weighted scoring |
-| **3. Secure Backend Architecture** | Complete | Pydantic Settings, security headers & CSP, explicit CORS allowlist, chunked-stream body size limits, sliding-window rate limiting, structured secret-redacting JSON logs, sanitized error handling |
-| **4. Reproducible ML Pipeline** | Complete | Official CC BY 4.0 UCI datasets (`PhiUSIIL` & `SMS Spam Collection`), SHA-256 provenance, `StratifiedGroupKFold` leakage-free splits, `HistGradientBoostingClassifier` (URL) & calibrated `LinearSVC` (SMS), `.skops` serialization with default-closed allowlists |
-| **5. Hybrid Inference & UI** | Complete | Load-once `ModelRegistry` with independent caller-side SHA-256 pins, offline `inference.py`, bounded explainable fusion (`ML_STANDALONE_CAP=48`, overlap discounting, HTTP-only guard, critical floors, separate embedded URL warnings), safe DOM frontend (`textContent` only) |
-| **6. Real-World Reliability** | Complete | Independent evaluation benchmark (`realistic-eval-v1.0.0`, SHA-256 verified), PhiUSIIL shortcut investigation, Wikipedia counterfactual probes, 3-model comparison, calibrated `LinearSVC` term weights, token-level leet-speak fix (`g00gle-verify`, `rnicrosoft-support`) |
-| **7. Threat Intelligence** | Complete | Offline typosquatting (Damerau-Levenshtein), entropy & shortener indicators; optional HTTPS-only VirusTotal / custom JSON adapters with SHA-256-keyed bounded TTL cache, rate limits, timeouts, graceful failure (never treats unavailable as safe) |
-| **8. Optional Auth & History** | Complete | Disabled by default (guest mode intact); salted `scrypt` password hashing, SHA-256-hashed opaque sessions (`HttpOnly; SameSite=Lax; Secure`), timing-safe login, auth rate limiting, user-isolated SQLite history storing only SHA-256 content digests (never raw URLs/messages), retention purge |
-| **9. Deployment Hardening** | Complete | Multi-mode `Dockerfile` (`INSTALL_ML_INFERENCE`), non-root `appuser` (`uid 10001`), read-only `docker-compose.yml` (`cap_drop: ALL`, `no-new-privileges`), complete `.env.example`, CI Docker smoke test, `pip check`, tracked-file secret scan |
-| **10. Audit & Documentation** | Complete | Updated API, architecture, deployment, security, and release documentation; full regression suite verified in Ubuntu CI |
+| **1–2. Foundation & Heuristic Engine v2** | Complete | Python 3.12 (`uv`), offline PSL domain parsing (`tldextract`), IPv4/IPv6 & obfuscated IPs, IDN/punycode/mixed-script homographs, brand impersonation + leet-speak lookalikes, userinfo deception, dangerous scheme bypass, shortener subdomains, embedded URL extraction (max 5), deduplicated weighted scoring |
+| **3. Secure Backend** | Complete | Pydantic Settings, security headers & CSP, explicit CORS allowlist, body size limits, sliding-window rate limiting, structured secret-redacting JSON logs, sanitized errors |
+| **4. Reproducible ML Pipeline** | Complete | Official CC BY 4.0 UCI datasets (`PhiUSIIL` & `SMS Spam Collection`), SHA-256 provenance, `StratifiedGroupKFold` leakage-free splits, `.skops` serialization with default-closed allowlists |
+| **5. Hybrid Inference & UI** | Complete | Load-once `ModelRegistry` with independent caller-side SHA-256 pins, offline `inference.py`, bounded explainable fusion (`ML_STANDALONE_CAP=48`, critical floors, separate embedded URL warnings), safe DOM frontend (`textContent` only) |
+| **6, 11–14. Reliability & Unicode Research** | Complete | `realistic-eval-v1.0.0`, Zenodo `10.5281/zenodo.25485809` untouched evaluation, leakage verification (`compute_leakage_counts`), threshold-matched `TPR@5%FPR` / `FPR@95%TPR`, non-destructive script-aware Unicode/homoglyph telemetry (`unicode_norm.py`); `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
+| **7–8. Optional Threat Intel & Auth** | Complete | Both disabled by default. HTTPS-only VirusTotal/custom JSON adapters with SHA-256-keyed TTL cache; salted `scrypt` auth + SQLite history storing only SHA-256 content digests (never raw URLs/messages) |
+| **9–10. Deployment Hardening** | Complete | Non-root `Dockerfile` (`uid 10001`, optional `INSTALL_ML_INFERENCE`), read-only `docker-compose.yml` (`cap_drop: ALL`, `no-new-privileges`), CI Docker smoke test, `pip check`, tracked-file secret scan |
+| **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, `v0.1.0` release notes |
 
 ---
 
-## Project Structure
+## Architecture Overview
 
-```text
-.
-├── .github/workflows/ml-validation.yml   # Ubuntu CI: datasets, training, E2E ML, Docker, tests, Ruff, JS, secrets
-├── .env.example                          # Complete documented configuration template
-├── Dockerfile                            # Hardened non-root container (heuristic-only or ML-inference build arg)
-├── docker-compose.yml                    # Read-only, cap_drop ALL, localhost-bound Compose setup
-├── backend/
-│   ├── app/
-│   │   ├── api/                          # routes.py, auth_routes.py
-│   │   ├── core/                         # config, logging, middleware, rate_limit, exceptions, auth, storage
-│   │   ├── ml/                           # approved_types, artifacts, registry, features, data_prep, train_*, verify_*, eval_*
-│   │   ├── services/                     # url_analyzer, message_analyzer, analyzer, hybrid_scorer, inference, threat_intel
-│   │   ├── main.py                       # create_app() factory + FastAPI lifespan
-│   │   └── schemas.py                    # Pydantic request/response contracts
-│   ├── tests/                            # Unit, integration, security, ML, registry, hybrid, real-model E2E, auth, deploy tests
-│   ├── requirements.txt                  # Core runtime dependencies (zero ML libs)
-│   ├── requirements-inference.txt        # Pinned ML inference dependencies (no pandas)
-│   ├── requirements-ml.txt               # Training-only ML dependencies
-│   └── requirements-dev.txt              # Test & lint dependencies
-├── datasets/provenance/                  # CC BY 4.0 UCI & realistic-eval-v1.0.0 provenance JSON (no raw datasets)
-├── docs/                                 # api-documentation.md, architecture.md, deployment-guide.md, release-checklist.md
-├── frontend/                             # index.html, styles.css, app.js (safe DOM, CSP-compliant)
-└── ml-models/README.md                   # Model artifacts directory (binaries not committed)
-```
+See [docs/module16/ARCHITECTURE.md](docs/module16/ARCHITECTURE.md) for the full Mermaid system diagram showing request flow, middleware stack, heuristic engines, default-closed `ModelRegistry`, bounded hybrid scorer, optional threat-intel adapters, optional SQLite auth/history, and CI pipeline.
 
 ---
 
-## Quick Start
+## Technology Stack
 
-### Heuristic-only (default, zero ML deps required)
+- **Backend:** Python 3.12, FastAPI, Pydantic / Pydantic Settings, Uvicorn, `tldextract`
+- **Frontend:** Vanilla HTML5, CSS3, JavaScript (CSP-compliant, safe DOM via `textContent` only)
+- **ML (optional):** `numpy==2.5.5`, `scikit-learn==1.10.0`, `skops==0.16.0` (inference-only, no `pandas`)
+- **Storage (optional):** SQLite (user-scoped history with SHA-256 digests only)
+- **Quality & Ops:** `pytest`, `ruff`, `node --check`, Docker, GitHub Actions (Ubuntu Python 3.12)
+
+---
+
+## Quick Start (Local, Zero Paid Services)
+
+### Option A: Heuristic-only (default, zero ML dependencies)
+
 ```bash
-cd backend
+git clone https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant.git
+cd AI-Personal-Security-Assistant/backend
 uv venv --python 3.12 .venv
 # Linux/macOS: source .venv/bin/activate | Windows: .\.venv\Scripts\activate
 uv pip install -r requirements-dev.txt
-python -m uvicorn app.main:app --reload --port 8000
+APP_ENV=development python -m uvicorn app.main:app --reload --port 8000
 ```
-Open `http://127.0.0.1:8000`. Health endpoint: `http://127.0.0.1:8000/api/health`.
 
-### Optional features (all disabled by default)
-- **ML Inference (`ENABLE_ML=true`):** Install `backend/requirements-inference.txt` (pinned `numpy==2.5.5`, `scikit-learn==1.10.0`, `skops==0.16.0`, no `pandas`), place `.skops` + `metadata.json` files in `ML_MODELS_DIR`, and pass **independent** SHA-256 pins via `URL_MODEL_SHA256` and `MESSAGE_MODEL_SHA256`.
+- **Web UI:** `http://127.0.0.1:8000`
+- **Health check:** `http://127.0.0.1:8000/api/health`
+- **Local OpenAPI docs:** `http://127.0.0.1:8000/docs` (enabled only when `APP_ENV=development`)
+
+### Option B: Hardened Docker (non-root, read-only)
+
+```bash
+docker compose up --build
+```
+
+### Optional Features (All Disabled by Default)
+
+- **ML Inference (`ENABLE_ML=true`):** Install `backend/requirements-inference.txt`, place `.skops` + `metadata.json` files in `ML_MODELS_DIR`, and provide **independent** SHA-256 pins via `URL_MODEL_SHA256` and `MESSAGE_MODEL_SHA256`.
 - **Threat Intelligence (`ENABLE_THREAT_INTEL=true`):** Defaults to `local_only` (zero network). Optional `virustotal` or `custom_json` require HTTPS endpoints and server-side API keys.
-- **Accounts & History (`ENABLE_AUTH=true`):** Enables `/api/auth/*` and `/api/history/*` backed by SQLite (`AUTH_DB_PATH`). Guest analysis stays stateless.
-
-See [docs/deployment-guide.md](docs/deployment-guide.md) for Docker and production reverse-proxy guidance.
+- **Accounts & History (`ENABLE_AUTH=true`):** Mounts `/api/auth/*` and `/api/history/*` backed by SQLite (`AUTH_DB_PATH`).
 
 ---
 
-## Datasets, Licenses & Real-World Reliability (Module 6)
+## Example URL & SMS Analysis
 
-| Dataset | License | Role |
-| :--- | :--- | :--- |
-| [UCI PhiUSIIL Phishing URL Dataset (#967)](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) | CC BY 4.0 | URL model training/validation/held-out test (grouped by `eTLD+1`) |
-| [UCI SMS Spam Collection (#228)](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) | CC BY 4.0 | Message model training/validation/held-out test (grouped by template) |
-| `realistic-eval-v1.0.0` (`backend/app/ml/eval_datasets.py`) | MIT (project-authored) | Separate reliability & shortcut evaluation (SHA-256 verified, never trained on) |
+Live-verified responses captured against `app.main:create_app()` are documented in [docs/module16/API_EXAMPLES.md](docs/module16/API_EXAMPLES.md):
 
-### Measured Benchmark vs Real-World Findings (CI Run `51970412612`)
-- **Held-out UCI benchmark metrics:** URL (`url-v1.0.0` HGB, 22 features) `F1=0.9961`, `ROC-AUC=0.9983`, `PR-AUC=0.9987`; Message (`msg-v1.0.0` calibrated `LinearSVC`) `F1=0.9531`, `ROC-AUC=0.9965`, `PR-AUC=0.9890`.
-- **Why benchmark metrics ≠ real-world reliability (root cause proved):**
-  - In PhiUSIIL training data, **100.00%** of legitimate URLs use `https://`, **0.00%** have a path (`path_length > 0`), **0.00%** have a query, **0.00%** have special chars, and all have `num_slashes == 2.0`. Adding a single trailing slash to `https://www.wikipedia.org` jumps the raw URL score from **`0.003114`** to **`0.999984`** (permutation importance: `is_https = 0.1932`, `num_slashes = 0.1211`).
-  - On `realistic-eval-v1.0.0` (64 URLs): raw `url-v1.0.0` had **78.95% FPR** (`F1=0.6341`); shortcut-ablated 14-feature HGB/LogReg still had **55.26–57.89% FPR** (`F1=0.7027–0.7123`). With the **hybrid standalone cap (`48`)**, `hybrid_url_v1_high_risk` achieved **2.63% FPR**, **95.00% precision**, **73.08% recall**, **F1=0.8261** (only FP: hyphenated dictionary-brand trade-off `chase-photography.example`).
-  - On `realistic-eval-v1.0.0` (42 messages): `msg-v1.0.0` scored `F1=0.5116`, `FPR=0.3750`, `FNR=0.5769` — top learned weights were `__num__` (`+4.2872`), `__url__` (`+1.9440`), and `__money__` (`+1.7794`), causing 75% FP on benign transactional messages (order IDs, receipts) and 87.5% FN on modern OTP/bank phishing without 2011 UK spam cues.
+- **Suspicious URL:** `https://paypal-security-update.example/signin` → `risk_level: "high"`, `score: 55`, `analysis_mode: "heuristic_only"`, factor `brand_impersonation` (`critical_floor: true`).
+- **Suspicious SMS:** `URGENT! Share your verification code immediately or your account will be suspended.` → `risk_level: "high"`, `score: 55`, factors `otp_mention` (`30`) + `urgency_pressure` (`25`).
+- **Validation & rate limiting:** blank content → `HTTP 422`; exceeded sliding window → `HTTP 429`.
 
 ---
 
-## Testing & CI Verification
+## Screenshots
+
+No screenshots are committed yet because a headless browser was not available in the build environment. Zero fake or mock images are used. See [docs/module16/assets/README.md](docs/module16/assets/README.md) for the exact 6 screenshots and local capture instructions.
+
+---
+
+## Security & Privacy
+
+- **Default-closed ML loading:** caller-side SHA-256 pins + explicit `skops` approved-type allowlists; metadata never authorizes its own types.
+- **Privacy by design:** guest mode is stateless; optional history stores only SHA-256 content digests (never raw URLs/messages); logs redact secrets and avoid storing submitted content.
+- **Safe offline analysis:** submitted URLs are never fetched, opened, or executed.
+- **Disclosure policy:** see [SECURITY.md](SECURITY.md).
+
+---
+
+## Testing & CI Status
 
 ```bash
 cd backend
@@ -99,26 +112,63 @@ python -m ruff check app tests
 node --check ../frontend/app.js
 ```
 
-GitHub Actions (`.github/workflows/ml-validation.yml`) runs on Ubuntu Python 3.12 and verifies:
-1. Official dataset downloads, SHA-256 provenance, and group/vocabulary isolation.
-2. URL and message model training, evaluation, `.skops` verification, and Module 6 reliability report.
-3. Clean inference-only venv (`requirements-inference.txt`, no `pandas`) loading real artifacts and serving live `ENABLE_ML=true` HTTP requests with independent `sha256sum` pins.
-4. Real ML-enabled API responses rendered safely by `frontend/app.js`.
-5. Complete `pytest` suite (`skipped=0` enforced), Ruff, `node --check`, `pip check`, tracked-file secret scan, and hardened non-root/read-only Docker build & runtime smoke test.
+**Verified Ubuntu Python 3.12 CI run on code:** [GitHub Actions run `52142582990`](https://github.com/pyrozblx-cell/AI-Personal-Security-Assistant/actions/runs/52142582990) — **success** (`434 passed, 0 failed, 0 skipped`, `Container UID=10001`, `DOCKER_SMOKE_TEST_OK`, `SECRETS_AND_HYGIENE_OK` across 112 tracked files).
+
+*(Note: docs-only commits do not re-trigger the path-filtered `ml-validation.yml` workflow.)*
 
 ---
 
-## Documentation
-- [API Documentation](docs/api-documentation.md)
-- [Architecture](docs/architecture.md)
-- [Deployment & Operations Guide](docs/deployment-guide.md)
-- [Security Controls, Testing & Release Checklist](docs/release-checklist.md)
-- [Datasets Documentation](datasets/README.md)
-- [ML Models Directory](ml-models/README.md)
+## Measured Model Reliability & Known Limitations
 
-## Known Limitations
-- ML models are trained on historical/skewed public benchmarks (PhiUSIIL homepage skew; 2011 English SMS spam). Always treat ML scores as supporting signals behind heuristic guards and independent judgment.
-- `realistic-eval-v1.0.0` is a small curated regression set (64 URLs, 42 messages), not a replacement for large, continuously updated licensed threat corpora.
-- Single-instance SQLite is used for optional auth/history; horizontal scaling requires PostgreSQL/Redis.
-- Windows Application Control policies may block compiled `scikit-learn` DLLs locally; use Docker or Ubuntu CI for ML training/inference.
-- External threat-intelligence lookups are optional and disabled by default; offline/unavailable responses never prove safety.
+- **Active SMS model remains `msg-v1.0.0` (`MODEL_PROMOTION_BLOCKED`).**
+  - On untouched Zenodo `10.5281/zenodo.25485809` (`10,124` rows: `2,711` ham / `7,413` scam; balanced `5,422`): `Bal F1 = 0.7829`, `PR-AUC = 0.6288`, `Brier = 0.2243`, `TPR@5%FPR = 0.0063`, **transactional SMS FPR = 70.6%**.
+  - On `realistic-eval-v1.0.0` (modern phishing cues): **FNR = 87.5%**.
+  - Best Module 14 candidate (`m14_word_logreg_compact_E`) improved `PR-AUC` to `0.7599` and `Brier` to `0.1822` (`Real Mod FNR = 0.0000`), but **still failed 3 of 7 independent promotion gates** (`ind_smish_recall >= 0.95`, `ind_txn_fpr <= 0.4062`, `ind_bal_brier <= 0.15`).
+- **URL benchmark skew:** in UCI PhiUSIIL, 100% of legitimate URLs are `https://` homepages with `path_length == 0`. Hybrid scoring mitigates raw ML false positives via `ML_STANDALONE_CAP=48`.
+- **Single-instance SQLite:** optional auth/history uses SQLite; horizontal scaling requires PostgreSQL/Redis.
+- **Windows local ML:** Windows Application Control may block compiled `scikit-learn` DLLs locally; use Docker or Ubuntu CI for ML training/inference.
+
+---
+
+## Zero-Cost Deployment Options (Researched, Not Deployed)
+
+No public instance was deployed silently. Current zero-cost hosting comparison (verified 2026-12):
+
+| Platform | Credit Card Required | Docker Support | Key Free-Tier Limits |
+| :--- | :--- | :--- | :--- |
+| **Render (Free Web Service)** | No | Yes | `0.1 CPU`, `512 MB RAM`, `750 hrs/mo`, sleeps after 15 min idle, `5 GB/mo` outbound, ephemeral disk |
+| **Railway (Free Plan)** | No (GitHub verification) | Yes | `$5/mo` credit after 30-day trial, sleeps after 5–10 min idle |
+| **Fly.io** | Yes | Yes | Ongoing `$5/mo` free allowance requires card |
+| **Koyeb** | Yes | Yes | Verification hold; new accounts steered to paid |
+| **Hugging Face Spaces (Docker)** | N/A | Paid only (`$9/mo` PRO) | Free tier restricted to Static HTML / shared ZeroGPU Gradio |
+
+---
+
+## Roadmap
+
+1. Curate a larger, independently audited modern transactional SMS + smishing corpus to clear Module 13/14 promotion gates.
+2. Add local browser-captured screenshots to `docs/module16/assets/`.
+3. Support optional PostgreSQL/Redis backends for multi-instance deployments.
+4. Expand multilingual and domain-specific phishing evaluations.
+
+---
+
+## Documentation Index
+
+- [Architecture Overview](docs/module16/ARCHITECTURE.md)
+- [API Examples (Live-Verified)](docs/module16/API_EXAMPLES.md)
+- [Release Notes (`v0.1.0`)](docs/module16/RELEASE_NOTES.md)
+- [Module 14 Final Report (Unicode & SMS Evaluation)](docs/module14/FINAL_REPORT.md)
+- [Module 15 Final Report (Productization & Release Engineering)](docs/module15/FINAL_REPORT.md)
+- [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
+
+---
+
+## License & Dataset Attribution
+
+No repository-wide license file has been added yet pending explicit redistribution review of all components. Datasets used in offline evaluation/training remain under their upstream licenses:
+
+- [UCI PhiUSIIL Phishing URL Dataset (#967)](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) — **CC BY 4.0**
+- [UCI SMS Spam Collection (#228)](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) — **CC BY 4.0**
+- [Zenodo SMS Dataset (`10.5281/zenodo.25485809`)](https://doi.org/10.5281/zenodo.25485809) — **CC BY 4.0**
+- `realistic-eval-v1.0.0` (`backend/app/ml/eval_datasets.py`) — **MIT** (project-authored)

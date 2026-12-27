@@ -1,0 +1,21 @@
+name: Feature Request
+description: Suggest an improvement to detection rules, UX, security, or documentation
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Proposed improvement
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why is this useful?
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Security, privacy, or false-positive considerations
+      description: Note any impact on user privacy, heuristics, ML gates, or frontend safety.
