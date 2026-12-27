@@ -1,16 +1,36 @@
 const form = document.querySelector("#analysis-form");
 const button = document.querySelector("#submit-button");
+const clearButton = document.querySelector("#clear-button");
+const contentInput = document.querySelector("#content");
+const contentTypeSelect = document.querySelector("#content-type");
+const charCountEl = document.querySelector("#char-count");
 const result = document.querySelector("#result");
 const errorBox = document.querySelector("#error");
+const REQUEST_TIMEOUT_MS = 15000;
 
-function showError(message) {
-  errorBox.textContent = message;
+function updateCharCount() {
+  if (!charCountEl || !contentInput) return;
+  const len = typeof contentInput.value === "string" ? contentInput.value.length : 0;
+  charCountEl.textContent = `${len.toLocaleString()} / 10,000`;
+}
+
+function showError(message, requestId) {
+  const suffix = requestId ? ` (Reference ID: ${requestId})` : "";
+  errorBox.textContent = `${message}${suffix}`;
   errorBox.hidden = false;
 }
 
 function clearError() {
   errorBox.textContent = "";
   errorBox.hidden = true;
+}
+
+function getRequestId(response) {
+  if (!response || !response.headers || typeof response.headers.get !== "function") {
+    return "";
+  }
+  const value = response.headers.get("x-request-id") || response.headers.get("X-Request-ID");
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function formatErrorDetail(detail, status) {
@@ -86,10 +106,12 @@ function buildStatusChip(label, modelData, isEmbedded) {
   return chip;
 }
 
-function renderScoreSummary(data, mode, mlSignal) {
+function renderScoreSummary(data, mode, mlSignal, riskLevel) {
   const scoreEl = document.querySelector("#score");
   const breakdownEl = document.querySelector("#score-breakdown");
-  const finalScore = typeof data.score === "number" ? data.score : 0;
+  const meterEl = document.querySelector("#score-meter");
+  const rawScore = typeof data.score === "number" && Number.isFinite(data.score) ? data.score : 0;
+  const finalScore = Math.max(0, Math.min(100, rawScore));
   const heuristicScore = typeof data.heuristic_score === "number" ? data.heuristic_score : null;
   const mlDelta = mlSignal && typeof mlSignal.ml_applied_delta === "number" ? mlSignal.ml_applied_delta : 0;
   const floorAdj = mlSignal && typeof mlSignal.floor_adjustment === "number" ? mlSignal.floor_adjustment : 0;
@@ -100,6 +122,14 @@ function renderScoreSummary(data, mode, mlSignal) {
     scoreEl.textContent = `Partial hybrid risk score: ${finalScore}/100`;
   } else {
     scoreEl.textContent = `Heuristic score: ${finalScore}/100`;
+  }
+
+  if (meterEl) {
+    meterEl.style.width = `${finalScore}%`;
+    meterEl.className = "score-meter";
+    if (riskLevel === "low" || riskLevel === "medium" || riskLevel === "high") {
+      meterEl.classList.add(`risk-${riskLevel}`);
+    }
   }
 
   const details = [];
@@ -263,28 +293,67 @@ function renderResult(data) {
   const mode = typeof data.analysis_mode === "string" ? data.analysis_mode : "heuristic_only";
   const mlSignal = data.ml_signal && typeof data.ml_signal === "object" ? data.ml_signal : null;
 
-  renderScoreSummary(data, mode, mlSignal);
+  renderScoreSummary(data, mode, mlSignal, riskLevel);
   renderMlMetadata(data, mode, mlSignal);
   renderThreatIntel(data.threat_intel);
   renderFactors(data.factors);
 
   const findingsList = document.querySelector("#findings");
   findingsList.replaceChildren();
-  data.findings.forEach((finding) => {
-    const item = document.createElement("li");
-    item.textContent = String(finding);
-    findingsList.appendChild(item);
-  });
+  if (Array.isArray(data.findings)) {
+    data.findings.forEach((finding) => {
+      const item = document.createElement("li");
+      item.textContent = String(finding);
+      findingsList.appendChild(item);
+    });
+  }
 
   document.querySelector("#disclaimer").textContent = typeof data.disclaimer === "string" ? data.disclaimer : "";
   result.hidden = false;
 }
 
+if (contentInput && typeof contentInput.addEventListener === "function") {
+  contentInput.addEventListener("input", updateCharCount);
+  updateCharCount();
+}
+
+if (clearButton && typeof clearButton.addEventListener === "function") {
+  clearButton.addEventListener("click", () => {
+    if (contentInput) contentInput.value = "";
+    clearError();
+    result.hidden = true;
+    updateCharCount();
+    if (contentInput && typeof contentInput.focus === "function") {
+      contentInput.focus();
+    }
+  });
+}
+
+if (typeof document.querySelectorAll === "function") {
+  document.querySelectorAll(".example-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sampleType = btn.getAttribute("data-type");
+      const sampleText = btn.getAttribute("data-sample");
+      if (contentTypeSelect && (sampleType === "url" || sampleType === "message")) {
+        contentTypeSelect.value = sampleType;
+      }
+      if (contentInput && typeof sampleText === "string") {
+        contentInput.value = sampleText;
+      }
+      clearError();
+      updateCharCount();
+      if (contentInput && typeof contentInput.focus === "function") {
+        contentInput.focus();
+      }
+    });
+  });
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearError();
-  const content = document.querySelector("#content").value.trim();
-  const content_type = document.querySelector("#content-type").value;
+  const content = (contentInput ? contentInput.value : "").trim();
+  const content_type = contentTypeSelect ? contentTypeSelect.value : "url";
   if (!content) {
     showError("Please enter a URL or message to analyze.");
     return;
@@ -294,12 +363,24 @@ form.addEventListener("submit", async (event) => {
   button.textContent = "Analyzing…";
   result.hidden = true;
 
+  let controller = null;
+  let timer = null;
+  const fetchOptions = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, content_type }),
+  };
+
+  if (typeof AbortController !== "undefined" && typeof setTimeout === "function") {
+    controller = new AbortController();
+    fetchOptions.signal = controller.signal;
+    timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  }
+
+  let requestId = "";
   try {
-    const response = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, content_type }),
-    });
+    const response = await fetch("/api/analyze", fetchOptions);
+    requestId = getRequestId(response);
     const { data, isJson } = await parseResponseBody(response);
 
     if (!response.ok) {
@@ -315,8 +396,15 @@ form.addEventListener("submit", async (event) => {
 
     renderResult(data);
   } catch (error) {
-    showError(error instanceof Error ? error.message : "An unexpected error occurred.");
+    if (error && error.name === "AbortError") {
+      showError("The analysis request timed out. Please try again.");
+    } else {
+      showError(error instanceof Error ? error.message : "An unexpected error occurred.", requestId);
+    }
   } finally {
+    if (timer !== null && typeof clearTimeout === "function") {
+      clearTimeout(timer);
+    }
     button.disabled = false;
     button.textContent = "Analyze";
   }
