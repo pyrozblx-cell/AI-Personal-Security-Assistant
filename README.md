@@ -90,7 +90,24 @@ Live-verified responses captured against `app.main:create_app()` are documented 
 
 ## Screenshots
 
-No screenshots are committed yet because a headless browser was not available in the build environment. Zero fake or mock images are used. See [docs/module16/assets/README.md](docs/module16/assets/README.md) for the exact 6 screenshots and local capture instructions.
+Real screenshots captured from the live local app (`APP_ENV=development`, `ENABLE_ML=false`) via headless Google Chrome (no mockups or fake results). See [docs/module16/assets/README.md](docs/module16/assets/README.md) for full details.
+
+### Main Dashboard
+![Main dashboard showing educational safety banner, safe example buttons, and analysis form](docs/module16/assets/01-main-screen.png)
+
+### URL Analysis Example (`Lookalike URL`)
+![Suspicious lookalike URL analysis returning HIGH 55/100 with critical brand impersonation floor](docs/module16/assets/02-url-analysis-example.png)
+
+### SMS Analysis Example (`Urgency / OTP lure`)
+![Suspicious SMS analysis returning HIGH 55/100 with OTP mention and urgency pressure factors](docs/module16/assets/03-sms-analysis-example.png)
+
+### Risk Explanation Breakdown
+![Close-up of the 0-100 risk meter, heuristic vs ML status chips, explainable factors, and disclaimer](docs/module16/assets/04-risk-explanation.png)
+
+### Known Limitations & Privacy Notice
+![Known limitations panel highlighting 70.6% SMS FPR, 87.5% modern phishing FNR, and offline URL handling](docs/module16/assets/05-limitations-and-privacy.png)
+
+> **Note on `06-api-docs.png` (pending):** FastAPI's `/docs` returns `HTTP 200`, but depends on external `cdn.jsdelivr.net` assets that are intentionally blocked by this project's strict Content-Security-Policy (`script-src 'self'`). The CSP was **not** weakened; raw OpenAPI JSON is available offline at `http://127.0.0.1:8000/openapi.json` when `APP_ENV=development`.
 
 ---
 

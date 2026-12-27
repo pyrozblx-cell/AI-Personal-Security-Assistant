@@ -1,0 +1,124 @@
+name: Release & Docs Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-release:
+    name: Validate Docs, Links, Lint, JS & Non-ML Tests (Ubuntu, Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install backend dev dependencies (no ML training libs)
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Verify repository hygiene (no secrets, env files, datasets, or model binaries)
+        run: |
+          python - <<'PY'
+          import subprocess, sys
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_ext = (".skops", ".pkl", ".joblib", ".pt", ".pth", ".onnx", ".csv", ".tsv", ".zip")
+          bad = []
+          for f in files:
+              name = f.rsplit("/", 1)[-1]
+              if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
+                  bad.append(f"env file tracked: {f}")
+              if f.lower().endswith(forbidden_ext):
+                  bad.append(f"forbidden binary/dataset tracked: {f}")
+          if bad:
+              for b in bad:
+                  print(b, file=sys.stderr)
+              sys.exit(1)
+          print(f"HYGIENE_OK ({len(files)} tracked files checked)")
+          PY
+
+      - name: Verify relative Markdown documentation and image links
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path(".")
+          md_files = [
+              pathlib.Path("README.md"),
+              pathlib.Path("SECURITY.md"),
+              pathlib.Path("CONTRIBUTING.md"),
+              *sorted(pathlib.Path("docs").rglob("*.md")),
+          ]
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          missing = []
+          checked = 0
+          for md in md_files:
+              if not md.exists():
+                  missing.append(f"Missing expected file: {md}")
+                  continue
+              text = md.read_text(encoding="utf-8")
+              # Strip fenced code blocks before scanning links
+              text = re.sub(r"```.*?```", "", text, flags=re.S)
+              for match in link_re.finditer(text):
+                  raw = match.group(1).strip().split()[0]
+                  if raw.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target = raw.split("#", 1)[0]
+                  if not target:
+                      continue
+                  resolved = (md.parent / target).resolve()
+                  checked += 1
+                  if not resolved.exists():
+                      missing.append(f"{md}: broken relative link -> {raw}")
+          if missing:
+              for m in missing:
+                  print(m, file=sys.stderr)
+              sys.exit(1)
+          print(f"DOC_LINKS_OK ({checked} relative links verified across {len(md_files)} files)")
+          PY
+
+      - name: Verify Python syntax compilation and FastAPI app import
+        working-directory: backend
+        run: |
+          python -m compileall -q app tests
+          python -c "from app.main import create_app; app = create_app(); print('APP_IMPORT_OK', app.title)"
+
+      - name: Run Ruff lint
+        working-directory: backend
+        run: python -m ruff check app tests
+
+      - name: Verify frontend JavaScript syntax
+        run: node --check frontend/app.js
+
+      - name: Run non-ML, non-dataset pytest suite
+        working-directory: backend
+        run: |
+          python -m pytest -q -rs \
+            --ignore=tests/test_ml_pipeline.py \
+            --ignore=tests/test_module11_ml.py \
+            --ignore=tests/test_module12_sms.py \
+            -k "not test_fresh_subprocess_features_does_not_import_pandas"
