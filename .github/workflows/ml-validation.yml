@@ -98,6 +98,10 @@ jobs:
         working-directory: backend
         run: python -m app.ml.module13_independent_eval --output-dir ../ml-models/module13-report
 
+      - name: Run Module 14 Unicode ablation and model comparison experiments
+        working-directory: backend
+        run: python -m app.ml.module14_sms_experiments --output-dir ../ml-models/module14-report
+
       - name: Verify ModelRegistry loads real artifacts in clean inference-only venv
         working-directory: backend
         run: |
@@ -308,6 +312,14 @@ jobs:
         with:
           name: module13-report
           path: ml-models/module13-report/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Module 14 SMS reliability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: module14-report
+          path: ml-models/module14-report/**
           if-no-files-found: error
           retention-days: 30
 
