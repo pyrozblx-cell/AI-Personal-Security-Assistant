@@ -1,6 +1,6 @@
 # Module 17 — Controlled Usability Test Protocol
 
-**Status:** Protocol ready; **confirmed eligible human participant testing has NOT yet been completed** (`0` eligible participants). Informal single-user observations without confirmed adult eligibility and voluntary consent are tracked separately in [FINAL_REPORT.md](FINAL_REPORT.md) and are **not** counted toward the 5–10 participant target.
+**Status:** **`ENGINEERING COMPLETE — HUMAN VALIDATION PENDING`** (`0` verified eligible participants; `3` unverified informal reports marked `PENDING_VERIFICATION` in [PARTICIPANT_TEST_RECORD.md](PARTICIPANT_TEST_RECORD.md)). Informal reports lacking confirmed adult eligibility, voluntary consent, or individual task records are **not** counted toward the 5–10 participant target.
 **Scope:** Educational security prototype (`v0.1.0`, `ENABLE_ML=false` default, `msg-v1.0.0` retained / `MODEL_PROMOTION_BLOCKED`).
 
 > **Usability testing ≠ detector accuracy testing.** This protocol measures whether people can **use the interface, understand risk explanations, and avoid misinterpreting warnings**. It does **not** measure real-world phishing/scam detection accuracy, recall, or false-positive rates.
