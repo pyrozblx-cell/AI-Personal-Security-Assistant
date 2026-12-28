@@ -26,6 +26,21 @@ Established **before** evaluating any new candidate model:
 | Transactional categories needed | Bank/card, UPI/payment, delivery, OTP/2FA, telecom, gov | Unbalanced/synthetic in `hf_sample_10k` | Human-verified balanced sets |
 | Missing permissions / access | Explicit OSI/CC redistribution license | `NUS`, `Roman Urdu`, `ExAIS` mirror unclear; `OTP_INTENT` gated `HTTP 401` | Explicit publisher licenses / institutional access |
 
+## Hardened Gate Enforcement (Module 19.1)
+
+`evaluate_readiness()` now strictly validates the registry schema and thresholds first (`ValueError` on missing/malformed metadata or inconsistent thresholds), then counts a dataset **only** when **all** of the following hold:
+1. `status == "ACCEPTED"` (`CONDITIONALLY_ACCEPTED`, `LICENSE_UNCLEAR`, `REJECTED`, `ACCESS_UNAVAILABLE` excluded).
+2. `synthetic_status == "human_collected"` (synthetic, LLM-generated, or mixed/auto-labeled excluded).
+3. `access_status == "acquired"` with a valid 64-character lowercase hex `sha256` digest.
+4. `license` is in `COMPATIBLE_LICENSES` (`CC BY 4.0`, `MIT`, `Apache-2.0`, `CC0 1.0`).
+5. `redistribution_allowed is True`.
+6. `commercial_use_allowed is True` (when `require_commercial_use_allowed` is `True`, default).
+7. `role != "untouched_independent_evaluation_only"` (never consumes the independent eval set).
+8. `region` is a verified single uppercase ISO-style two-letter code (`^[A-Z]{2}$`); mixed/unverified labels are excluded, and duplicate records for the same region are merged so they cannot inflate `qualifying_regions`.
+9. `transactional_ham_rows` is a positive integer.
+
+Every excluded dataset records explicit rejection reasons in `excluded_datasets`.
+
 ## Model Experimentation Decision
 - **Broad model retraining NOT justified** in Module 19.
 - Keep **`msg-v1.0.0`** unchanged and **`MODEL_PROMOTION_BLOCKED`**.

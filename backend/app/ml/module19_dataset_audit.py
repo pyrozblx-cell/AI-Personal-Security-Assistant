@@ -16,6 +16,15 @@ VALID_STATUSES = frozenset(
     }
 )
 
+COMPATIBLE_LICENSES = frozenset(
+    {
+        "CC BY 4.0",
+        "MIT",
+        "Apache-2.0",
+        "CC0 1.0",
+    }
+)
+
 REQUIRED_DATASET_FIELDS = frozenset(
     {
         "id",
@@ -38,7 +47,17 @@ REQUIRED_DATASET_FIELDS = frozenset(
     }
 )
 
+REQUIRED_READINESS_KEYS = frozenset(
+    {
+        "min_legitimate_transactional_rows",
+        "min_distinct_regions",
+        "min_rows_per_region",
+    }
+)
+
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# Single verified ISO-style region code (e.g., "US", "DE", "IN", "NG", "GB", "JP").
+_SINGLE_REGION_RE = re.compile(r"^[A-Z]{2}$")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d[\d\s\-()]{8,}\d)(?!\d)")
 
@@ -47,9 +66,26 @@ def load_registry(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _is_positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_non_negative_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def is_verified_single_region(region: object) -> bool:
+    """Return True iff ``region`` is a verified two-letter uppercase single-region code."""
+    if not isinstance(region, str):
+        return False
+    return bool(_SINGLE_REGION_RE.match(region.strip()))
+
+
 def validate_registry(registry: dict[str, Any]) -> list[str]:
-    """Validate provenance schema, statuses, URLs, and SHA-256 formatting."""
+    """Validate provenance schema, statuses, URLs, booleans, and SHA-256 formatting."""
     errors: list[str] = []
+    if not isinstance(registry, dict):
+        return ["Registry must be a JSON object."]
     datasets = registry.get("datasets")
     if not isinstance(datasets, list) or not datasets:
         return ["Registry must contain a non-empty 'datasets' list."]
@@ -63,7 +99,9 @@ def validate_registry(registry: dict[str, Any]) -> list[str]:
         if missing:
             errors.append(f"Entry {entry.get('id', idx)} missing fields: {missing}")
         ds_id = str(entry.get("id", ""))
-        if ds_id in seen_ids:
+        if not ds_id:
+            errors.append(f"Entry {idx} has empty id")
+        elif ds_id in seen_ids:
             errors.append(f"Duplicate dataset id: {ds_id}")
         seen_ids.add(ds_id)
         if entry.get("status") not in VALID_STATUSES:
@@ -74,10 +112,68 @@ def validate_registry(registry: dict[str, Any]) -> list[str]:
         sha = entry.get("sha256")
         if sha is not None and not _SHA256_RE.match(str(sha)):
             errors.append(f"{ds_id}: malformed SHA-256 digest {sha!r}")
-        count = entry.get("transactional_ham_rows")
-        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        if not isinstance(entry.get("redistribution_allowed"), bool):
+            errors.append(f"{ds_id}: redistribution_allowed must be a boolean")
+        if not isinstance(entry.get("commercial_use_allowed"), bool):
+            errors.append(f"{ds_id}: commercial_use_allowed must be a boolean")
+        if not _is_non_negative_int(entry.get("transactional_ham_rows")):
             errors.append(f"{ds_id}: transactional_ham_rows must be a non-negative int")
     return errors
+
+
+def _validate_readiness_requirements(reqs: object) -> tuple[int, int, int, bool]:
+    """Validate and unpack readiness thresholds strictly."""
+    if not isinstance(reqs, dict):
+        raise TypeError("proposed_readiness_requirements must be a mapping.")
+    missing = sorted(REQUIRED_READINESS_KEYS - set(reqs.keys()))
+    if missing:
+        raise ValueError(f"proposed_readiness_requirements missing keys: {missing}")
+
+    min_rows = reqs["min_legitimate_transactional_rows"]
+    min_regions = reqs["min_distinct_regions"]
+    min_per_region = reqs["min_rows_per_region"]
+    if not (_is_positive_int(min_rows) and _is_positive_int(min_regions) and _is_positive_int(min_per_region)):
+        raise ValueError("Readiness thresholds must be positive integers.")
+    if min_rows < min_regions * min_per_region:
+        raise ValueError(
+            "min_legitimate_transactional_rows must be >= min_distinct_regions * min_rows_per_region."
+        )
+
+    require_commercial = reqs.get("require_commercial_use_allowed", True)
+    if not isinstance(require_commercial, bool):
+        raise TypeError("require_commercial_use_allowed must be a boolean.")
+
+    return min_rows, min_regions, min_per_region, require_commercial
+
+
+def _dataset_exclusion_reasons(entry: dict[str, Any], require_commercial: bool) -> list[str]:
+    """Return every reason a dataset cannot count toward training readiness (empty if eligible)."""
+    reasons: list[str] = []
+
+    if entry.get("role") == "untouched_independent_evaluation_only":
+        reasons.append("evaluation_only")
+    if entry.get("status") != "ACCEPTED":
+        reasons.append(f"status:{entry.get('status')}")
+    if entry.get("synthetic_status") != "human_collected":
+        reasons.append(f"synthetic_status:{entry.get('synthetic_status')}")
+    if entry.get("access_status") != "acquired":
+        reasons.append(f"access_status:{entry.get('access_status')}")
+    sha = entry.get("sha256")
+    if not isinstance(sha, str) or not _SHA256_RE.match(sha):
+        reasons.append("missing_or_invalid_sha256")
+    if entry.get("license") not in COMPATIBLE_LICENSES:
+        reasons.append(f"incompatible_or_unclear_license:{entry.get('license')}")
+    if entry.get("redistribution_allowed") is not True:
+        reasons.append("redistribution_not_allowed")
+    if require_commercial and entry.get("commercial_use_allowed") is not True:
+        reasons.append("commercial_use_not_allowed")
+    if not is_verified_single_region(entry.get("region")):
+        reasons.append(f"unverified_or_mixed_region:{entry.get('region')}")
+    rows = entry.get("transactional_ham_rows")
+    if not _is_non_negative_int(rows) or rows == 0:
+        reasons.append("no_valid_transactional_ham_rows")
+
+    return reasons
 
 
 def sanitize_text_for_report(text: str) -> str:
@@ -115,28 +211,27 @@ def compute_dataset_leakage(
 
 
 def evaluate_readiness(registry: dict[str, Any]) -> dict[str, Any]:
-    """Evaluate whether accepted non-eval training datasets meet pre-declared requirements."""
-    reqs = registry["proposed_readiness_requirements"]
-    min_rows = int(reqs["min_legitimate_transactional_rows"])
-    min_regions = int(reqs["min_distinct_regions"])
-    min_per_region = int(reqs["min_rows_per_region"])
+    """Strictly evaluate whether accepted non-eval datasets meet all readiness gates."""
+    schema_errors = validate_registry(registry)
+    if schema_errors:
+        raise ValueError(f"Invalid dataset registry: {schema_errors}")
+
+    min_rows, min_regions, min_per_region, require_commercial = _validate_readiness_requirements(
+        registry.get("proposed_readiness_requirements")
+    )
 
     usable_rows_by_region: dict[str, int] = {}
+    excluded: dict[str, list[str]] = {}
     for entry in registry["datasets"]:
-        # Never consume the untouched independent evaluation set for training.
-        if entry["role"] == "untouched_independent_evaluation_only":
+        reasons = _dataset_exclusion_reasons(entry, require_commercial=require_commercial)
+        if reasons:
+            excluded[str(entry["id"])] = reasons
             continue
-        if entry["status"] != "ACCEPTED":
-            continue
-        if entry["synthetic_status"] != "human_collected":
-            continue
-        rows = int(entry["transactional_ham_rows"])
-        if rows > 0:
-            region = str(entry["region"])
-            usable_rows_by_region[region] = usable_rows_by_region.get(region, 0) + rows
+        region = str(entry["region"]).strip()
+        usable_rows_by_region[region] = usable_rows_by_region.get(region, 0) + int(entry["transactional_ham_rows"])
 
     total_usable = sum(usable_rows_by_region.values())
-    qualifying_regions = [r for r, c in usable_rows_by_region.items() if c >= min_per_region]
+    qualifying_regions = sorted(r for r, c in usable_rows_by_region.items() if c >= min_per_region)
 
     if total_usable >= min_rows and len(qualifying_regions) >= min_regions:
         decision = "DATA_READY_FOR_EXPERIMENTS"
@@ -148,7 +243,13 @@ def evaluate_readiness(registry: dict[str, Any]) -> dict[str, Any]:
     return {
         "decision": decision,
         "usable_accepted_transactional_rows": total_usable,
-        "qualifying_regions": sorted(qualifying_regions),
+        "usable_rows_by_region": dict(sorted(usable_rows_by_region.items())),
+        "qualifying_regions": qualifying_regions,
+        "min_legitimate_transactional_rows": min_rows,
+        "min_distinct_regions": min_regions,
+        "min_rows_per_region": min_per_region,
+        "require_commercial_use_allowed": require_commercial,
         "missing_rows": max(0, min_rows - total_usable),
         "missing_regions": max(0, min_regions - len(qualifying_regions)),
+        "excluded_datasets": excluded,
     }

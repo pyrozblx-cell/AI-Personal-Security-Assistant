@@ -1,12 +1,16 @@
-"""Module 19 automated tests for dataset provenance, licensing, leakage & readiness."""
+"""Module 19 / 19.1 automated tests for dataset provenance, licensing, leakage & readiness."""
 
+from copy import deepcopy
 from pathlib import Path
+
+import pytest
 
 from app.core.config import Settings
 from app.ml.module19_dataset_audit import (
     compute_dataset_leakage,
     compute_sha256_bytes,
     evaluate_readiness,
+    is_verified_single_region,
     load_registry,
     normalize_sms_text,
     sanitize_text_for_report,
@@ -15,6 +19,42 @@ from app.ml.module19_dataset_audit import (
 from app.ml.registry import MESSAGE_MODEL_SPEC
 
 REGISTRY_PATH = Path(__file__).resolve().parents[2] / "datasets" / "provenance" / "module19_registry.json"
+VALID_SHA = "a" * 64
+
+
+def _make_valid_entry(ds_id: str, region: str, rows: int = 1000, **overrides) -> dict:
+    entry = {
+        "id": ds_id,
+        "name": f"Dataset {ds_id}",
+        "publisher": "Research Org",
+        "source_url": f"https://example.org/{ds_id}",
+        "region": region,
+        "language": "en",
+        "collection_period": "2026",
+        "synthetic_status": "human_collected",
+        "license": "CC BY 4.0",
+        "commercial_use_allowed": True,
+        "redistribution_allowed": True,
+        "sha256": VALID_SHA,
+        "access_status": "acquired",
+        "status": "ACCEPTED",
+        "role": "transactional_ham_training",
+        "transactional_ham_rows": rows,
+        "notes": "Synthetic unit-test fixture only.",
+    }
+    entry.update(overrides)
+    return entry
+
+
+def _make_registry(datasets: list[dict], **req_overrides) -> dict:
+    reqs = {
+        "min_legitimate_transactional_rows": 3000,
+        "min_distinct_regions": 3,
+        "min_rows_per_region": 500,
+        "require_commercial_use_allowed": True,
+    }
+    reqs.update(req_overrides)
+    return {"registry_version": "module19-test", "proposed_readiness_requirements": reqs, "datasets": datasets}
 
 
 def test_module19_registry_schema_hashes_and_statuses_are_valid():
@@ -23,47 +63,20 @@ def test_module19_registry_schema_hashes_and_statuses_are_valid():
     assert validate_registry(registry) == []
 
 
-def test_validate_registry_rejects_bad_status_url_hash_and_duplicates():
+def test_validate_registry_rejects_bad_status_url_hash_bools_and_duplicates():
     bad = {
         "datasets": [
-            {
-                "id": "dup",
-                "name": "Bad",
-                "publisher": "Test",
-                "source_url": "http://insecure.example",
-                "region": "XX",
-                "language": "en",
-                "collection_period": "2026",
-                "synthetic_status": "human_collected",
-                "license": "MIT",
-                "commercial_use_allowed": True,
-                "redistribution_allowed": True,
-                "sha256": "not-a-hash",
-                "access_status": "acquired",
-                "status": "INVENTED_STATUS",
-                "role": "test",
-                "transactional_ham_rows": -1,
-                "notes": "",
-            },
-            {
-                "id": "dup",
-                "name": "Bad2",
-                "publisher": "Test",
-                "source_url": "https://example.org",
-                "region": "XX",
-                "language": "en",
-                "collection_period": "2026",
-                "synthetic_status": "human_collected",
-                "license": "MIT",
-                "commercial_use_allowed": True,
-                "redistribution_allowed": True,
-                "sha256": None,
-                "access_status": "acquired",
-                "status": "REJECTED",
-                "role": "test",
-                "transactional_ham_rows": 0,
-                "notes": "",
-            },
+            _make_valid_entry(
+                "dup",
+                "US",
+                source_url="http://insecure.example",
+                sha256="not-a-hash",
+                status="INVENTED_STATUS",
+                redistribution_allowed="yes",
+                commercial_use_allowed="yes",
+                transactional_ham_rows=-1,
+            ),
+            _make_valid_entry("dup", "US", sha256=None, status="REJECTED", transactional_ham_rows=0),
         ]
     }
     errors = validate_registry(bad)
@@ -71,16 +84,113 @@ def test_validate_registry_rejects_bad_status_url_hash_and_duplicates():
     assert any("invalid status" in e for e in errors)
     assert any("https://" in e for e in errors)
     assert any("malformed SHA-256" in e for e in errors)
+    assert any("redistribution_allowed must be a boolean" in e for e in errors)
+    assert any("commercial_use_allowed must be a boolean" in e for e in errors)
     assert any("non-negative int" in e for e in errors)
 
 
-def test_readiness_decision_is_data_insufficient_without_consuming_eval_set():
+def test_existing_registry_remains_data_insufficient_without_consuming_eval_set():
     registry = load_registry(REGISTRY_PATH)
     result = evaluate_readiness(registry)
     assert result["decision"] == "DATA_INSUFFICIENT"
     assert result["usable_accepted_transactional_rows"] == 0
+    assert result["qualifying_regions"] == []
     assert result["missing_rows"] == 3000
     assert result["missing_regions"] == 3
+    assert "evaluation_only" in result["excluded_datasets"]["zenodo_25485809"]
+
+
+def test_valid_three_region_registry_passes_readiness():
+    reg = _make_registry(
+        [
+            _make_valid_entry("ds_us", "US", rows=1000),
+            _make_valid_entry("ds_de", "DE", rows=1000, license="MIT"),
+            _make_valid_entry("ds_in", "IN", rows=1000, license="Apache-2.0"),
+        ]
+    )
+    res = evaluate_readiness(reg)
+    assert res["decision"] == "DATA_READY_FOR_EXPERIMENTS"
+    assert res["usable_accepted_transactional_rows"] == 3000
+    assert res["qualifying_regions"] == ["DE", "IN", "US"]
+    assert res["missing_rows"] == 0
+    assert res["missing_regions"] == 0
+    assert res["excluded_datasets"] == {}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected_reason"),
+    [
+        ({"redistribution_allowed": False}, "redistribution_not_allowed"),
+        ({"commercial_use_allowed": False}, "commercial_use_not_allowed"),
+        ({"license": "custom_unverified"}, "incompatible_or_unclear_license:custom_unverified"),
+        ({"license": "CC BY-NC 4.0"}, "incompatible_or_unclear_license:CC BY-NC 4.0"),
+        ({"access_status": "discovered_not_acquired"}, "access_status:discovered_not_acquired"),
+        ({"sha256": None}, "missing_or_invalid_sha256"),
+        ({"synthetic_status": "llm_generated"}, "synthetic_status:llm_generated"),
+        ({"synthetic_status": "mixed_synthetic_and_auto_labeled"}, "synthetic_status:mixed_synthetic_and_auto_labeled"),
+        ({"status": "CONDITIONALLY_ACCEPTED"}, "status:CONDITIONALLY_ACCEPTED"),
+        ({"role": "untouched_independent_evaluation_only"}, "evaluation_only"),
+        ({"region": "NG_EU_multi"}, "unverified_or_mixed_region:NG_EU_multi"),
+        ({"region": "mixed_derived"}, "unverified_or_mixed_region:mixed_derived"),
+        ({"region": "unknown"}, "unverified_or_mixed_region:unknown"),
+        ({"transactional_ham_rows": 0}, "no_valid_transactional_ham_rows"),
+    ],
+)
+def test_readiness_excludes_each_ineligible_dataset_reason(overrides, expected_reason):
+    bad_entry = _make_valid_entry("ds_bad", "IN", rows=1000)
+    bad_entry.update(overrides)
+    reg = _make_registry(
+        [
+            _make_valid_entry("ds_us", "US", rows=1000),
+            _make_valid_entry("ds_de", "DE", rows=1000),
+            bad_entry,
+        ]
+    )
+    res = evaluate_readiness(reg)
+    assert res["decision"] != "DATA_READY_FOR_EXPERIMENTS"
+    assert expected_reason in res["excluded_datasets"]["ds_bad"]
+    assert res["usable_accepted_transactional_rows"] == 2000
+
+
+def test_duplicate_region_records_do_not_inflate_qualifying_region_count():
+    reg = _make_registry(
+        [
+            _make_valid_entry("ds_us_1", "US", rows=1000),
+            _make_valid_entry("ds_us_2", "US", rows=1000),
+            _make_valid_entry("ds_us_3", "US", rows=1000),
+        ]
+    )
+    res = evaluate_readiness(reg)
+    assert res["decision"] == "DATA_PARTIALLY_READY"
+    assert res["usable_accepted_transactional_rows"] == 3000
+    assert res["qualifying_regions"] == ["US"]
+    assert res["missing_regions"] == 2
+
+
+def test_missing_metadata_and_invalid_thresholds_fail_safely():
+    bad_entry = _make_valid_entry("ds_missing", "US")
+    del bad_entry["license"]
+    with pytest.raises(ValueError, match="Invalid dataset registry"):
+        evaluate_readiness(_make_registry([bad_entry]))
+
+    bad_reg = deepcopy(_make_registry([_make_valid_entry("ds_us", "US")]))
+    bad_reg["proposed_readiness_requirements"]["min_legitimate_transactional_rows"] = 100
+    with pytest.raises(ValueError, match="min_legitimate_transactional_rows"):
+        evaluate_readiness(bad_reg)
+
+    missing_reqs = {"registry_version": "test", "datasets": [_make_valid_entry("ds_us", "US")]}
+    with pytest.raises(TypeError, match="proposed_readiness_requirements"):
+        evaluate_readiness(missing_reqs)
+
+
+def test_is_verified_single_region_helper():
+    assert is_verified_single_region("US") is True
+    assert is_verified_single_region("DE") is True
+    assert is_verified_single_region("NG_EU_multi") is False
+    assert is_verified_single_region("SG_CN") is False
+    assert is_verified_single_region("us") is False
+    assert is_verified_single_region("mixed") is False
+    assert is_verified_single_region(None) is False
 
 
 def test_leakage_normalization_sha256_and_privacy_sanitization():
