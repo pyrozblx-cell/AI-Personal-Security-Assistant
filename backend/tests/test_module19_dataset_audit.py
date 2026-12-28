@@ -7,8 +7,11 @@ import pytest
 
 from app.core.config import Settings
 from app.ml.module19_dataset_audit import (
+    ISO_3166_1_ALPHA2,
     compute_dataset_leakage,
+    compute_normalized_message_hash,
     compute_sha256_bytes,
+    deduplicate_cross_dataset_records,
     evaluate_readiness,
     is_verified_single_region,
     load_registry,
@@ -40,6 +43,11 @@ def _make_valid_entry(ds_id: str, region: str, rows: int = 1000, **overrides) ->
         "status": "ACCEPTED",
         "role": "transactional_ham_training",
         "transactional_ham_rows": rows,
+        "overlap_audit": {
+            "completed": True,
+            "unique_normalized_hashes": rows,
+            "method": "sha256_normalized_sms_v1",
+        },
         "notes": "Synthetic unit-test fixture only.",
     }
     entry.update(overrides)
@@ -133,7 +141,13 @@ def test_valid_three_region_registry_passes_readiness():
         ({"region": "NG_EU_multi"}, "unverified_or_mixed_region:NG_EU_multi"),
         ({"region": "mixed_derived"}, "unverified_or_mixed_region:mixed_derived"),
         ({"region": "unknown"}, "unverified_or_mixed_region:unknown"),
+        ({"region": "XX"}, "unverified_or_mixed_region:XX"),
+        ({"region": "ZZ"}, "unverified_or_mixed_region:ZZ"),
         ({"transactional_ham_rows": 0}, "no_valid_transactional_ham_rows"),
+        ({"overlap_audit": None}, "missing_or_incomplete_overlap_audit"),
+        ({"overlap_audit": {"completed": False, "unique_normalized_hashes": 1000, "method": "v1"}}, "missing_or_incomplete_overlap_audit"),
+        ({"overlap_audit": {"completed": True, "unique_normalized_hashes": 0, "method": "v1"}}, "invalid_overlap_audit_metadata"),
+        ({"overlap_audit": {"completed": True, "unique_normalized_hashes": 1000, "method": "   "}}, "invalid_overlap_audit_metadata"),
     ],
 )
 def test_readiness_excludes_each_ineligible_dataset_reason(overrides, expected_reason):
@@ -184,13 +198,73 @@ def test_missing_metadata_and_invalid_thresholds_fail_safely():
 
 
 def test_is_verified_single_region_helper():
-    assert is_verified_single_region("US") is True
-    assert is_verified_single_region("DE") is True
-    assert is_verified_single_region("NG_EU_multi") is False
-    assert is_verified_single_region("SG_CN") is False
-    assert is_verified_single_region("us") is False
-    assert is_verified_single_region("mixed") is False
-    assert is_verified_single_region(None) is False
+    assert len(ISO_3166_1_ALPHA2) == 249
+    for valid_code in ("US", "DE", "IN", "NG", "GB", "JP", "AX"):
+        assert is_verified_single_region(valid_code) is True
+    for invalid_code in ("XX", "ZZ", "NG_EU_multi", "SG_CN", "us", "mixed", "undocumented", "", None):
+        assert is_verified_single_region(invalid_code) is False
+
+
+def test_cross_dataset_identical_and_partial_overlap_cannot_inflate_threshold():
+    # Use distinct alphabetic tokens so <num> folding keeps 1,000 unique templates.
+    def _token(i: int) -> str:
+        return f"tok_{chr(97 + (i // 676) % 26)}{chr(97 + (i // 26) % 26)}{chr(97 + i % 26)}"
+
+    # Two datasets with identical normalized messages must NOT satisfy 3,000 rows.
+    shared_hashes = {compute_normalized_message_hash(f"Order {_token(i)} shipped") for i in range(1000)}
+    us_hashes = {compute_normalized_message_hash(f"US alert {_token(i)}") for i in range(1000)}
+
+    reg_identical = _make_registry(
+        [
+            _make_valid_entry("ds_us", "US", rows=1000),
+            _make_valid_entry("ds_de", "DE", rows=1000),
+            _make_valid_entry("ds_in", "IN", rows=1000),
+        ]
+    )
+    res_ident = evaluate_readiness(
+        reg_identical,
+        normalized_hashes_by_dataset={"ds_us": us_hashes, "ds_de": shared_hashes, "ds_in": set(shared_hashes)},
+    )
+    assert res_ident["decision"] == "DATA_PARTIALLY_READY"
+    assert res_ident["usable_accepted_transactional_rows"] == 2000
+    assert res_ident["cross_dataset_duplicates_removed"] == 1000
+    assert res_ident["missing_rows"] == 1000
+
+    # Partially overlapping dataset (400 overlaps) still falls short of 3,000 rows.
+    in_partial = set(sorted(shared_hashes)[:400]) | {
+        compute_normalized_message_hash(f"IN unique {_token(i)}") for i in range(600)
+    }
+    res_partial = evaluate_readiness(
+        reg_identical,
+        normalized_hashes_by_dataset={"ds_us": us_hashes, "ds_de": shared_hashes, "ds_in": in_partial},
+    )
+    assert res_partial["decision"] == "DATA_PARTIALLY_READY"
+    assert res_partial["usable_accepted_transactional_rows"] == 2600
+    assert res_partial["cross_dataset_duplicates_removed"] == 400
+    assert res_partial["missing_rows"] == 400
+
+    # Independent datasets with zero overlap pass DATA_READY_FOR_EXPERIMENTS.
+    in_unique = {compute_normalized_message_hash(f"IN distinct {_token(i)}") for i in range(1000)}
+    res_ind = evaluate_readiness(
+        reg_identical,
+        normalized_hashes_by_dataset={"ds_us": us_hashes, "ds_de": shared_hashes, "ds_in": in_unique},
+    )
+    assert res_ind["decision"] == "DATA_READY_FOR_EXPERIMENTS"
+    assert res_ind["usable_accepted_transactional_rows"] == 3000
+    assert res_ind["cross_dataset_duplicates_removed"] == 0
+
+
+def test_deduplicate_cross_dataset_records_uses_normalized_hashes():
+    dedup = deduplicate_cross_dataset_records(
+        {
+            "ds_a": [{"text": "Code 111 sent"}, {"text": "Parcel 10 shipped"}],
+            "ds_b": [{"text": "code 999  sent"}, {"text": "Appointment confirmed"}],
+        }
+    )
+    assert dedup["total_input_records"] == 4
+    assert dedup["total_unique_normalized_hashes"] == 3
+    assert dedup["cross_dataset_overlap_removed"] == 1
+    assert dedup["per_dataset_unique_after_dedup"] == {"ds_a": 2, "ds_b": 1}
 
 
 def test_leakage_normalization_sha256_and_privacy_sanitization():

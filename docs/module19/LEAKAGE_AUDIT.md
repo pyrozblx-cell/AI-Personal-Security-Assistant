@@ -10,4 +10,8 @@
 - **Known duplicate risks in unacquired sources:** `NUS SMS Corpus` supplied `3,375` ham rows to UCI `#228`; `ExAIS_SMS` standalone GitHub mirror duplicates `exais` inside Zenodo `25485809`.
 
 ## Automated Enforcement
-- `backend/app/ml/module19_dataset_audit.py::compute_dataset_leakage()` checks exact, normalized (`<num>`-folded), and source-level overlap, covered by `backend/tests/test_module19_dataset_audit.py`.
+- `backend/app/ml/module19_dataset_audit.py::compute_dataset_leakage()` checks exact, normalized (`<num>`-folded), and source-level overlap.
+- `compute_normalized_message_hash()` and `deduplicate_cross_dataset_records()` compute privacy-safe SHA-256 digests of normalized messages (never logging or storing raw SMS text) so duplicated messages across different dataset IDs are counted only once toward readiness.
+- `is_verified_single_region()` validates against the locally maintained 249-code **ISO 3166-1 alpha-2** allowlist (`ISO_3166_1_ALPHA2`, source: ISO 3166 Maintenance Agency, zero network calls).
+- **Overlap-detection limitations:** normalized SHA-256 hashing catches exact matches, case/whitespace variants, and digit substitutions (`<num>`), but cannot catch paraphrasing, translations, truncated variants, or heavily obfuscated near-duplicates; semantic/fuzzy deduplication remains required when acquiring new corpora.
+- All checks are covered by `backend/tests/test_module19_dataset_audit.py`.
