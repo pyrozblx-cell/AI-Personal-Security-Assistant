@@ -108,6 +108,16 @@ def test_existing_registry_remains_data_insufficient_without_consuming_eval_set(
     assert "evaluation_only" in result["excluded_datasets"]["zenodo_25485809"]
 
 
+def _hash_set(prefix: str, count: int) -> set[str]:
+    """Generate ``count`` distinct valid normalized SHA-256 digests without digit folding."""
+    return {
+        compute_normalized_message_hash(
+            f"{prefix} tok_{chr(97 + (i // 676) % 26)}{chr(97 + (i // 26) % 26)}{chr(97 + i % 26)}"
+        )
+        for i in range(count)
+    }
+
+
 def test_valid_three_region_registry_passes_readiness():
     reg = _make_registry(
         [
@@ -116,13 +126,69 @@ def test_valid_three_region_registry_passes_readiness():
             _make_valid_entry("ds_in", "IN", rows=1000, license="Apache-2.0"),
         ]
     )
-    res = evaluate_readiness(reg)
+    hashes = {
+        "ds_us": _hash_set("us", 1000),
+        "ds_de": _hash_set("de", 1000),
+        "ds_in": _hash_set("in", 1000),
+    }
+    res = evaluate_readiness(reg, normalized_hashes_by_dataset=hashes)
     assert res["decision"] == "DATA_READY_FOR_EXPERIMENTS"
     assert res["usable_accepted_transactional_rows"] == 3000
     assert res["qualifying_regions"] == ["DE", "IN", "US"]
     assert res["missing_rows"] == 0
     assert res["missing_regions"] == 0
     assert res["excluded_datasets"] == {}
+
+
+def test_missing_or_mismatched_hash_evidence_fails_closed():
+    reg = _make_registry(
+        [
+            _make_valid_entry("ds_us", "US", rows=1000),
+            _make_valid_entry("ds_de", "DE", rows=1000),
+            _make_valid_entry("ds_in", "IN", rows=1000),
+        ]
+    )
+
+    # normalized_hashes_by_dataset=None must NEVER produce a ready status.
+    res_none = evaluate_readiness(reg, normalized_hashes_by_dataset=None)
+    assert res_none["decision"] == "DATA_INSUFFICIENT"
+    assert res_none["usable_accepted_transactional_rows"] == 0
+    for ds_id in ("ds_us", "ds_de", "ds_in"):
+        assert "missing_normalized_hash_evidence" in res_none["excluded_datasets"][ds_id]
+
+    # Missing dataset ID in hash mapping excludes that dataset.
+    res_missing = evaluate_readiness(
+        reg,
+        normalized_hashes_by_dataset={"ds_us": _hash_set("us", 1000), "ds_de": _hash_set("de", 1000)},
+    )
+    assert res_missing["decision"] == "DATA_PARTIALLY_READY"
+    assert res_missing["usable_accepted_transactional_rows"] == 2000
+    assert "missing_normalized_hashes_for_dedup" in res_missing["excluded_datasets"]["ds_in"]
+
+    # Fabricated unique_normalized_hashes metadata (declaring 1000 with only 50 actual hashes) fails closed.
+    res_mismatch = evaluate_readiness(
+        reg,
+        normalized_hashes_by_dataset={
+            "ds_us": _hash_set("us", 1000),
+            "ds_de": _hash_set("de", 1000),
+            "ds_in": _hash_set("in", 50),
+        },
+    )
+    assert res_mismatch["decision"] == "DATA_PARTIALLY_READY"
+    assert res_mismatch["usable_accepted_transactional_rows"] == 2000
+    assert "hash_count_mismatch" in res_mismatch["excluded_datasets"]["ds_in"]
+
+    # Invalid (non-SHA256) hash string fails closed.
+    res_bad_digest = evaluate_readiness(
+        reg,
+        normalized_hashes_by_dataset={
+            "ds_us": _hash_set("us", 1000),
+            "ds_de": _hash_set("de", 1000),
+            "ds_in": {"not-a-valid-sha256"},
+        },
+    )
+    assert res_bad_digest["decision"] == "DATA_PARTIALLY_READY"
+    assert "invalid_normalized_hash_digest" in res_bad_digest["excluded_datasets"]["ds_in"]
 
 
 @pytest.mark.parametrize(
@@ -160,7 +226,14 @@ def test_readiness_excludes_each_ineligible_dataset_reason(overrides, expected_r
             bad_entry,
         ]
     )
-    res = evaluate_readiness(reg)
+    res = evaluate_readiness(
+        reg,
+        normalized_hashes_by_dataset={
+            "ds_us": _hash_set("us", 1000),
+            "ds_de": _hash_set("de", 1000),
+            "ds_bad": _hash_set("bad", 1000),
+        },
+    )
     assert res["decision"] != "DATA_READY_FOR_EXPERIMENTS"
     assert expected_reason in res["excluded_datasets"]["ds_bad"]
     assert res["usable_accepted_transactional_rows"] == 2000
@@ -174,7 +247,14 @@ def test_duplicate_region_records_do_not_inflate_qualifying_region_count():
             _make_valid_entry("ds_us_3", "US", rows=1000),
         ]
     )
-    res = evaluate_readiness(reg)
+    res = evaluate_readiness(
+        reg,
+        normalized_hashes_by_dataset={
+            "ds_us_1": _hash_set("us_alpha", 1000),
+            "ds_us_2": _hash_set("us_beta", 1000),
+            "ds_us_3": _hash_set("us_gamma", 1000),
+        },
+    )
     assert res["decision"] == "DATA_PARTIALLY_READY"
     assert res["usable_accepted_transactional_rows"] == 3000
     assert res["qualifying_regions"] == ["US"]

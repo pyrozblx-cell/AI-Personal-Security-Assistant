@@ -11,7 +11,7 @@
 
 ## Automated Enforcement
 - `backend/app/ml/module19_dataset_audit.py::compute_dataset_leakage()` checks exact, normalized (`<num>`-folded), and source-level overlap.
-- `compute_normalized_message_hash()` and `deduplicate_cross_dataset_records()` compute privacy-safe SHA-256 digests of normalized messages (never logging or storing raw SMS text) so duplicated messages across different dataset IDs are counted only once toward readiness.
+- `evaluate_readiness()` requires actual normalized SHA-256 hash sets via `normalized_hashes_by_dataset` (Module 19.3 fail-closed enforcement). Missing hash maps, missing dataset IDs, malformed SHA-256 digests, or count mismatches against `overlap_audit.unique_normalized_hashes` exclude the dataset — declared metadata can never substitute for actual hash evidence.
 - `is_verified_single_region()` validates against the locally maintained 249-code **ISO 3166-1 alpha-2** allowlist (`ISO_3166_1_ALPHA2`, source: ISO 3166 Maintenance Agency, zero network calls).
 - **Overlap-detection limitations:** normalized SHA-256 hashing catches exact matches, case/whitespace variants, and digit substitutions (`<num>`), but cannot catch paraphrasing, translations, truncated variants, or heavily obfuscated near-duplicates; semantic/fuzzy deduplication remains required when acquiring new corpora.
 - All checks are covered by `backend/tests/test_module19_dataset_audit.py`.

@@ -38,7 +38,7 @@ Established **before** evaluating any new candidate model:
 7. `role != "untouched_independent_evaluation_only"` (never consumes the independent eval set).
 8. `region` is an officially assigned **ISO 3166-1 alpha-2** code from the locally maintained 249-code allowlist `ISO_3166_1_ALPHA2` (zero runtime network calls; rejects `XX`, `ZZ`, lowercase, mixed, and undocumented codes). Duplicate records for the same region are merged so they cannot inflate `qualifying_regions`.
 9. `transactional_ham_rows` is a positive integer.
-10. `overlap_audit` metadata is present with `completed: true`, positive integer `unique_normalized_hashes`, and non-empty `method` string. When `normalized_hashes_by_dataset` is passed to `evaluate_readiness()`, duplicate normalized message hashes across different dataset IDs are counted only once so overlapping datasets cannot inflate the `3,000`-row threshold.
+10. `overlap_audit` metadata is present with `completed: true`, positive integer `unique_normalized_hashes`, and non-empty `method` string, **AND** actual normalized SHA-256 hash evidence must be supplied via `normalized_hashes_by_dataset` (Module 19.3). Metadata alone never substitutes for actual hash evidence: missing hash maps (`None`), missing dataset IDs, invalid SHA-256 digests, or `len(ds_hashes) != unique_normalized_hashes` all **fail closed**. Duplicate normalized hashes across different dataset IDs are counted only once so overlapping datasets cannot inflate the `3,000`-row threshold.
 
 Every excluded dataset records explicit rejection reasons in `excluded_datasets`.
 

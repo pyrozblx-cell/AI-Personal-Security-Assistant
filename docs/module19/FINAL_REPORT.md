@@ -13,7 +13,7 @@
 4. [DATA_QUALITY_AUDIT.md](DATA_QUALITY_AUDIT.md) — genuine vs. synthetic/auto-labeled breakdown and regional/language gap.
 5. [LEAKAGE_AUDIT.md](LEAKAGE_AUDIT.md) — `norm=0`, `group=0`, `source=0` verified; `34` Zenodo overlaps removed.
 6. [INDEPENDENT_EVALUATION.md](INDEPENDENT_EVALUATION.md) — unchanged `msg-v1.0.0` baseline (`70.6%` transactional SMS FPR, `87.5%` modern phishing FNR, synthetic eval strictly separated).
-7. [DATA_READINESS_DECISION.md](DATA_READINESS_DECISION.md) — pre-declared thresholds (`3,000` rows, `3` regions, `500`/region) → **`DATA_INSUFFICIENT` (`0` usable non-eval rows; `3,000` missing)**.
+7. [DATA_READINESS_DECISION.md](DATA_READINESS_DECISION.md) — pre-declared thresholds (`3,000` rows, `3` regions, `500`/region) + hardened fail-closed ISO 3166-1 alpha-2 and mandatory actual hash-evidence enforcement (Modules 19.1–19.3) → **`DATA_INSUFFICIENT` (`0` usable non-eval rows; `3,000` missing)**.
 8. Pure-Python audit tooling & tests: `backend/app/ml/module19_dataset_audit.py` + `backend/tests/test_module19_dataset_audit.py` (`5` tests).
 
 ## Model Experimentation & Promotion

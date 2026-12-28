@@ -287,8 +287,10 @@ def evaluate_readiness(
 ) -> dict[str, Any]:
     """Strictly evaluate whether accepted non-eval datasets meet all readiness gates.
 
-    When ``normalized_hashes_by_dataset`` is supplied, duplicate message hashes across
-    different dataset IDs are counted only once so overlap cannot inflate thresholds.
+    Every dataset counted toward readiness MUST supply actual normalized SHA-256
+    message hash evidence via ``normalized_hashes_by_dataset``. Declared audit
+    metadata alone never substitutes for actual hash evidence, and mismatched
+    counts fail closed.
     """
     schema_errors = validate_registry(registry)
     if schema_errors:
@@ -298,6 +300,7 @@ def evaluate_readiness(
         registry.get("proposed_readiness_requirements")
     )
 
+    has_hash_map = isinstance(normalized_hashes_by_dataset, dict)
     usable_rows_by_region: dict[str, int] = {}
     excluded: dict[str, list[str]] = {}
     seen_hashes: set[str] = set()
@@ -310,21 +313,29 @@ def evaluate_readiness(
             excluded[ds_id] = reasons
             continue
 
-        region = str(entry["region"]).strip()
-        audit_unique = int(entry["overlap_audit"]["unique_normalized_hashes"])
-        declared_rows = min(int(entry["transactional_ham_rows"]), audit_unique)
+        if not has_hash_map:
+            excluded[ds_id] = ["missing_normalized_hash_evidence"]
+            continue
 
-        if normalized_hashes_by_dataset is not None:
-            ds_hashes = normalized_hashes_by_dataset.get(ds_id)
-            if not isinstance(ds_hashes, set) or not ds_hashes:
-                excluded[ds_id] = ["missing_normalized_hashes_for_dedup"]
-                continue
-            unique_new = ds_hashes - seen_hashes
-            cross_dataset_duplicates_removed += len(ds_hashes) - len(unique_new)
-            seen_hashes.update(unique_new)
-            effective_rows = min(declared_rows, len(unique_new))
-        else:
-            effective_rows = declared_rows
+        ds_hashes = normalized_hashes_by_dataset.get(ds_id)
+        if not isinstance(ds_hashes, set) or not ds_hashes:
+            excluded[ds_id] = ["missing_normalized_hashes_for_dedup"]
+            continue
+
+        if not all(isinstance(h, str) and _SHA256_RE.match(h) for h in ds_hashes):
+            excluded[ds_id] = ["invalid_normalized_hash_digest"]
+            continue
+
+        audit_unique = int(entry["overlap_audit"]["unique_normalized_hashes"])
+        if len(ds_hashes) != audit_unique:
+            excluded[ds_id] = ["hash_count_mismatch"]
+            continue
+
+        region = str(entry["region"]).strip()
+        unique_new = ds_hashes - seen_hashes
+        cross_dataset_duplicates_removed += len(ds_hashes) - len(unique_new)
+        seen_hashes.update(unique_new)
+        effective_rows = min(int(entry["transactional_ham_rows"]), len(unique_new))
 
         if effective_rows > 0:
             usable_rows_by_region[region] = usable_rows_by_region.get(region, 0) + effective_rows
