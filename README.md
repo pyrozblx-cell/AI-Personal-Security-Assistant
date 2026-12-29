@@ -30,7 +30,8 @@ Everyday users encounter phishing links, lookalike domains, deceptive URL scheme
 | **15–16. Productization & Public Release** | Complete | Accessible responsive UI, safety banners, safe example buttons, `0–100` risk meter, Known Limitations panel, `15s` request timeout, `X-Request-ID` error correlation, `SECURITY.md`, `CONTRIBUTING.md`, issue templates, architecture diagram, live-verified API docs, 5 real screenshots, `v0.1.0` pre-release |
 | **17. Controlled Usability Validation** | **ENGINEERING COMPLETE — HUMAN VALIDATION WAIVED / NOT CONDUCTED** | Usability protocol, 10 synthetic scenarios (`module17-v1.0.0`), plain-language risk-communication & neutral `LOW` guidance box, 6 safe example buttons, 8 regression tests (human validation waived by project owner; `3` informal reports unverified) |
 | **18. Detection Reliability Research** | Complete (`MODEL_PROMOTION_BLOCKED`) | Verified run `52151254480` baseline & failure audit, dataset/license audit, immutable 7-gate protocol, 9-candidate experiment log, adversarial reliability test suite; `msg-v1.0.0` retained |
-| **19. Multi-Region Transactional SMS Audit** | Complete (`DATA_INSUFFICIENT`) | Audited 15 dataset sources (`1` accepted eval-only, `6` conditional, `3` license-unclear, `4` rejected, `1` gated), machine-readable provenance registry, pure-Python audit/leakage tooling & tests; `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
+| **19. Multi-Region Transactional SMS Audit** | Complete (`DATA_INSUFFICIENT`) | Audited 15 dataset sources, machine-readable provenance registry, pure-Python audit/leakage tooling, ISO 3166-1 alpha-2 allowlist & mandatory actual hash-evidence gate (Modules 19.1–19.3) |
+| **20. Actual Dataset Acquisition** | Complete (`DATA_INSUFFICIENT`) | Downloaded & SHA-256 audited `finee-dataset` (`valid`/`test`, untagged `98.4%` synthetic mix), Bengali README & Zenodo `14607454` metadata; `19` total sources audited, `0` new accepted; `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
 
 ---
 
@@ -184,6 +185,7 @@ No public instance was deployed silently. Current zero-cost hosting comparison (
 - [Module 17 Usability Validation (Protocol, Template & Report)](docs/module17/FINAL_REPORT.md)
 - [Module 18 Detection Reliability Research & Evaluation](docs/module18/FINAL_REPORT.md)
 - [Module 19 Multi-Region Transactional SMS Dataset Audit](docs/module19/FINAL_REPORT.md)
+- [Module 20 Actual Dataset Acquisition & Forensic Findings](docs/module20/FINAL_REPORT.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---
