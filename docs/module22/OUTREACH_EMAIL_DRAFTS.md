@@ -1,50 +1,57 @@
-# Module 22 — Final Outreach Email Drafts (Owner-Sendable, `NOT_SENT`)
+# Module 22 — Outreach Tracker and Research Correspondence
 
-Zero emails were sent automatically. Replace `[Your Name / Contact]` and send manually via the official TechRxiv/IEEE Dataport, Zenodo, or Hugging Face Discussion pages.
+**Last updated:** 2026-12-29  
+**Project:** AI Personal Security Assistant  
+**Rule:** A draft is not a sent message. A dataset-card claim is not independently verified provenance.
 
----
+## 1. SMSDHL — NIT Silchar
 
-## 1. SMSDHL (`10.36227/techrxiv.173603655.53756505/v1`)
-- **To:** Ramanujam Elangovan & A M Abirami, Dept. of CSE, National Institute of Technology Silchar (via official TechRxiv/IEEE Dataport contact page — no email fabricated)
-- **Status:** `NOT_SENT`
+- **Researchers:** Ramanujam Elangovan and A M Abirami
+- **Official contact:** `ramanujam@cse.nits.ac.in` (published on Dr. Ramanujam's NIT Silchar profile)
+- **Researcher dataset page:** https://sites.google.com/cse.nits.ac.in/ramanujamge/publications/datasets-offered
+- **Paper:** https://doi.org/10.36227/techrxiv.173603655.53756505/v1
+- **Current status:** `GMAIL_DRAFT_CREATED_NOT_SENT`
+- **Gmail draft:** saved in the connected Gmail account; awaiting user review/approval before sending.
 
-> **Subject:** Research Access Request — SMSDHL Dataset (Transactional Ham Subset)
->
-> Dear Dr. Elangovan and Dr. Abirami,
->
-> I maintain an open educational cybersecurity toolkit (*AI Personal Security Assistant*) studying how to reduce false positives on legitimate transactional SMS messages (banking, UPI, delivery, and security alerts) while preserving phishing/smishing detection.
->
-> Regarding *SMSDHL: Spam SMS in Dravidian and Hindi Languages* (`10.36227/techrxiv.173603655.53756505/v1`), could you share whether an anonymized research download is available and confirm: (1) license for research, redistribution, and commercial use; (2) whether legitimate transactional alerts are distinguishable from personal ham; (3) region/language metadata; (4) collection period and human-collected provenance; and (5) anonymization steps? No un-anonymized or private data are requested.
->
-> Best regards,  
-> *[Your Name / Contact]*
+### Evidence and fit
 
----
+The author's page describes nearly 7,700 Dravidian-language spam/ham messages and a separate Hindi dataset of 3,894 messages. It says the Dravidian corpus was collected through a Google Form distributed to friends/contacts and labelled by language experts; Hindi messages were contributed from students' experiences and peers. The page describes ham as mostly normal messages, not specifically bank/UPI/payment transaction alerts. Access is through IEEE DataPort.
 
-## 2. ExAIS / KTU Zenodo (`10.5281/zenodo.25485809`)
-- **To:** Liutkevičius, A., Janavičiūtė, A., Morkevičius, N. (via https://doi.org/10.5281/zenodo.25485809)
-- **Status:** `NOT_SENT`
+**Decision:** Relevant for multilingual spam research; not yet eligible for the transactional-ham acquisition gate. Ask the authors whether any ham subset consists of legitimate financial/transactional notifications and request exact counts, provenance, consent/privacy documentation, licence and access terms.
 
-> **Subject:** Research Inquiry — Non-Overlapping Transactional Ham Subset (`10.5281/zenodo.25485809`)
->
-> Dear Authors,
->
-> Thank you for publishing *Dataset for smishing message classification* under `CC BY 4.0`. We keep `10.5281/zenodo.25485809` strictly isolated as an untouched independent evaluation set. Could you share whether any additional **non-overlapping**, anonymized legitimate transactional ham records exist under `CC BY 4.0`, along with original-vs-translated flags, region/language metadata, and collection methodology?
->
-> Best regards,  
-> *[Your Name / Contact]*
+## 2. ExAIS / KTU Zenodo — DOI 10.5281/zenodo.25485809
 
----
+- **Authors:** Liutkevičius, A.; Janavičiūtė, A.; Morkevičius, N.
+- **Current status:** `NOT_SENT`
+- **Handling rule:** Existing record remains reserved as an untouched independent evaluation set. Do not train on it or move its records into training. Any additional non-overlapping release must have separate provenance and permission evidence.
 
-## 3. FinEE (`Ranjit0034/finee-dataset`)
-- **To:** `Ranjit0034` (via Hugging Face Discussions: https://huggingface.co/datasets/Ranjit0034/finee-dataset)
-- **Status:** `NOT_SENT`
+## 3. FinEE — Ranjit0034/finee-dataset
 
-> **Subject:** Request to Release the 2,419 Real Anonymized ICICI Bank SMS Subset Separately
->
-> Dear FinEE Maintainers,
->
-> While auditing `data/valid.jsonl` and `data/test.jsonl` in `Ranjit0034/finee-dataset` (`Apache-2.0`), we observed only the `messages` key with no `source` or `is_synthetic` field, preventing separation of the 2,419 real anonymized ICICI Bank SMS messages from the 150,100 synthetic/Markov examples. Would you consider releasing the real anonymized subset separately (no private customer PII) with `message_id`, `message`, `label`, `source`, `region`, `language`, `is_synthetic`, `collection_method`, `license`, and `collection_date`?
->
-> Best regards,  
-> *[Your Name / Contact]*
+- **Discussion:** https://huggingface.co/datasets/Ranjit0034/finee-dataset/discussions/4
+- **Current status:** `DISCUSSION_POSTED_AWAITING_MAINTAINER_RESPONSE`
+- **Posted by:** `pyrozblx`
+- **Request:** Separate genuine-only anonymized ICICI subset; methodology distinguishing genuine and synthetic records; collection, consent and privacy safeguards; counts by category/language/template; academic and commercial training/derived-model permissions; access conditions/costs.
+- **Important limitation:** The dataset card claims 2,419 real records among synthetic records, but the inspected JSONL schema did not expose a per-record provenance field. Do not count or train on the claimed subset until it is separately identified and permissions are clarified.
+
+## 4. Additional candidate — Financial scams detection dataset (Mendeley Data)
+
+- **Record:** https://data.mendeley.com/datasets/znsk27yk3h/2
+- **DOI:** 10.17632/znsk27yk3h.2
+- **Contributors:** Al Rafi Ahmed; Gazi Faizul Islam
+- **Licence shown:** CC BY 4.0
+- **Dataset card claim:** Real financial scam and non-scam messages in English and Bangla; collected from university students/general public through Google Forms, handwritten submissions and direct observation of SMS/chats/emails with consent; anonymized and manually labelled.
+- **Current status:** `CANDIDATE_NEEDS_FILE_AUDIT_AND_TRANSACTIONAL_SUBSET_COUNTS`
+- **Limitation:** The public description does not establish how many ham messages are specifically legitimate transactional notifications, nor does the small 46.3 KB file size establish an adequate sample count. Audit the actual CSV and contact contributors for detailed provenance, category counts, licence scope and consent details before acceptance.
+
+## 5. Acceptance gate (unchanged)
+
+A candidate contributes to the acquisition target only after all requirements are evidenced:
+- At least 3,000 eligible unique, human-collected, non-synthetic legitimate transactional SMS overall.
+- At least 3 verified ISO 3166-1 alpha-2 countries, with at least 500 qualifying messages per country.
+- Compatible licence and explicit evidence for the intended academic/commercial model-training and derived-model use.
+- Documented collection method, consent/privacy safeguards, labels, source provenance and deduplication.
+- No overlap with the reserved independent evaluation data.
+
+**Current accepted new records:** 0.  
+**Current qualifying countries:** 0.  
+**Model promotion:** remains blocked; runtime artifacts and disabled-by-default feature flags remain unchanged.
