@@ -32,6 +32,7 @@ Everyday users encounter phishing links, lookalike domains, deceptive URL scheme
 | **18. Detection Reliability Research** | Complete (`MODEL_PROMOTION_BLOCKED`) | Verified run `52151254480` baseline & failure audit, dataset/license audit, immutable 7-gate protocol, 9-candidate experiment log, adversarial reliability test suite; `msg-v1.0.0` retained |
 | **19. Multi-Region Transactional SMS Audit** | Complete (`DATA_INSUFFICIENT`) | Audited 15 dataset sources, machine-readable provenance registry, pure-Python audit/leakage tooling, ISO 3166-1 alpha-2 allowlist & mandatory actual hash-evidence gate (Modules 19.1–19.3) |
 | **20. Actual Dataset Acquisition** | Complete (`DATA_INSUFFICIENT`) | Downloaded & SHA-256 audited `finee-dataset` (`valid`/`test`, untagged `98.4%` synthetic mix), Bengali README & Zenodo `14607454` metadata; `19` total sources audited, `0` new accepted; `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
+| **21. Academic Outreach & Controlled Intake** | Complete (`DATA_INSUFFICIENT`) | Drafted 3 owner-sendable outreach requests (`NOT_SENT`), implemented fail-closed JSONL intake + privacy redaction pipeline (`module21_intake.py`) & synthetic test suite; `msg-v1.0.0` retained (`MODEL_PROMOTION_BLOCKED`) |
 
 ---
 
@@ -186,6 +187,7 @@ No public instance was deployed silently. Current zero-cost hosting comparison (
 - [Module 18 Detection Reliability Research & Evaluation](docs/module18/FINAL_REPORT.md)
 - [Module 19 Multi-Region Transactional SMS Dataset Audit](docs/module19/FINAL_REPORT.md)
 - [Module 20 Actual Dataset Acquisition & Forensic Findings](docs/module20/FINAL_REPORT.md)
+- [Module 21 Academic Outreach & Controlled Data Intake](docs/module21/FINAL_REPORT.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---
