@@ -4,20 +4,23 @@
 **Project:** AI Personal Security Assistant  
 **Rule:** A draft is not a sent message. A dataset-card claim is not independently verified provenance.
 
-## 1. SMSDHL — NIT Silchar
+## 1. SMSDHL — NIT Silchar / NIT Puducherry
 
-- **Researchers:** Ramanujam Elangovan and A M Abirami
-- **Official contact:** `ramanujam@cse.nits.ac.in` (published on Dr. Ramanujam's NIT Silchar profile)
+- **Researchers:** Dr. Ramanujam E; A M Abirami and collaborators.
+- **Original official contact:** `ramanujam@cse.nits.ac.in` (published on NIT Silchar faculty page).
+- **Current official contact:** `ramanujam.e@nitpy.ac.in` (published on NIT Puducherry CSE faculty directory).
 - **Researcher dataset page:** https://sites.google.com/cse.nits.ac.in/ramanujamge/publications/datasets-offered
 - **Paper:** https://doi.org/10.36227/techrxiv.173603655.53756505/v1
-- **Current status:** `GMAIL_DRAFT_CREATED_NOT_SENT`
-- **Gmail draft:** saved in the connected Gmail account; awaiting user review/approval before sending.
+- **Initial inquiry:** `SENT` on 2026-12-29 to the previously published NIT Silchar address.
+- **Researcher reply:** `RECEIVED` on 2026-12-29. Dr. Ramanujam stated that he left NIT Silchar and joined NIT Puducherry as Assistant Professor on 2026-10-30, and supplied updated contact details. No dataset access/provenance answer was included in that reply.
+- **Follow-up:** `SENT` on 2026-12-29 to the current official NIT Puducherry address `ramanujam.e@nitpy.ac.in`, asking for access, transactional-ham counts, provenance, consent, licence and permitted model uses.
+- **Follow-up Gmail message ID:** `1a2c220cd56a9ab3`.
 
 ### Evidence and fit
 
-The author's page describes nearly 7,700 Dravidian-language spam/ham messages and a separate Hindi dataset of 3,894 messages. It says the Dravidian corpus was collected through a Google Form distributed to friends/contacts and labelled by language experts; Hindi messages were contributed from students' experiences and peers. The page describes ham as mostly normal messages, not specifically bank/UPI/payment transaction alerts. Access is through IEEE DataPort.
+The author's dataset page describes nearly 7,700 Dravidian-language spam/ham messages and a separate Hindi dataset of 3,894 messages. It says the Dravidian corpus was collected through a Google Form distributed to friends/contacts and labelled by language experts; Hindi messages were contributed from students' experiences and peers. The page describes ham as mostly normal messages, not specifically bank/UPI/payment transaction alerts. Access is through IEEE DataPort.
 
-**Decision:** Relevant for multilingual spam research; not yet eligible for the transactional-ham acquisition gate. Ask the authors whether any ham subset consists of legitimate financial/transactional notifications and request exact counts, provenance, consent/privacy documentation, licence and access terms.
+**Decision:** Relevant for multilingual spam research; not yet eligible for the transactional-ham acquisition gate. Await the researcher's direct clarification and dataset documentation.
 
 ## 2. ExAIS / KTU Zenodo — DOI 10.5281/zenodo.25485809
 
@@ -33,15 +36,17 @@ The author's page describes nearly 7,700 Dravidian-language spam/ham messages an
 - **Request:** Separate genuine-only anonymized ICICI subset; methodology distinguishing genuine and synthetic records; collection, consent and privacy safeguards; counts by category/language/template; academic and commercial training/derived-model permissions; access conditions/costs.
 - **Important limitation:** The dataset card claims 2,419 real records among synthetic records, but the inspected JSONL schema did not expose a per-record provenance field. Do not count or train on the claimed subset until it is separately identified and permissions are clarified.
 
-## 4. Additional candidate — Financial scams detection dataset (Mendeley Data)
+## 4. Financial scams detection dataset — Mendeley Data
 
 - **Record:** https://data.mendeley.com/datasets/znsk27yk3h/2
 - **DOI:** 10.17632/znsk27yk3h.2
 - **Contributors:** Al Rafi Ahmed; Gazi Faizul Islam
+- **Institution:** International University of Business Agriculture and Technology
 - **Licence shown:** CC BY 4.0
 - **Dataset card claim:** Real financial scam and non-scam messages in English and Bangla; collected from university students/general public through Google Forms, handwritten submissions and direct observation of SMS/chats/emails with consent; anonymized and manually labelled.
-- **Current status:** `CANDIDATE_NEEDS_FILE_AUDIT_AND_TRANSACTIONAL_SUBSET_COUNTS`
-- **Limitation:** The public description does not establish how many ham messages are specifically legitimate transactional notifications, nor does the small 46.3 KB file size establish an adequate sample count. Audit the actual CSV and contact contributors for detailed provenance, category counts, licence scope and consent details before acceptance.
+- **File:** `Financial scams detection dataset.csv`, listed at 46.3 KB.
+- **Current status:** `CANDIDATE_METADATA_VERIFIED_FILE_CONTENT_NOT_YET_AUDITED`
+- **Limitation:** Public metadata does not provide row count, label distribution, channel breakdown, transactional-ham counts or message-level provenance. The small file size is not a sample-count measurement. Do not accept or train until the actual CSV and supporting documentation are inspected and permissions clarified.
 
 ## 5. Acceptance gate (unchanged)
 
